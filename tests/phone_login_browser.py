@@ -22,8 +22,8 @@ with tempfile.TemporaryDirectory(prefix='gv-mobile-report-',ignore_cleanup_error
   dev.evaluate("document.querySelector('#loginName').value='admin';document.querySelector('#loginPass').value='synthetic-only';document.querySelector('#loginForm').requestSubmit()")
   wait_for(lambda:dev.evaluate("typeof window.__gvExperimentalSync==='function' && CURRENT?.role==='admin'"))
   admin=httpx.post(base+'/api/login',json={'login':'admin','pass':'synthetic-only'}).json();headers={'Authorization':'Bearer '+admin['token']}
-  staff=httpx.get(base+'/api/staff',headers=headers).json()['staff'];staff.append({'id':'phone-employee','login':'771234567','name':'Synthetic','role':'cashier','active':True,'pass':admin['serverHash']})
-  assert httpx.put(base+'/api/staff',headers=headers,json={'staff':staff}).status_code==200
+  staff=httpx.get(base+'/api/staff',headers=headers).json()['staff'];expected=staff.copy();staff.append({'id':'phone-employee','login':'771234567','name':'Synthetic','role':'cashier','active':True,'pass':admin['serverHash']})
+  assert httpx.put(base+'/api/staff',headers=headers,json={'staff':staff,'expected':expected}).status_code==200
   for method,value in [('typing','771234567'),('paste','+998 77 123 45 67'),('paste','998771234567'),('paste','771234567')]:
    dev.evaluate("logout()")
    dev.call('Page.reload');wait_for(lambda:dev.evaluate("document.readyState==='complete' && !!document.querySelector('#loginForm')"));dev.evaluate("new Promise(r=>setTimeout(r,500))")

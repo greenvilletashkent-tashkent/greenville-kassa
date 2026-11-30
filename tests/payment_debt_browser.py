@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix='gv-debt-ui-',ignore_cleanup_errors=True
             except httpx.HTTPError:return False
         wait_for(ready)
         auth=httpx.post(base+'/api/login',json={'login':'admin','pass':'synthetic-only'}).json();headers={'Authorization':'Bearer '+auth['token']}
-        staff=httpx.get(base+'/api/staff',headers=headers).json()['staff'];staff.append({'id':'cashier-2','login':'cashier2','name':'Synthetic cashier','role':'cashier','active':True,'pass':auth['serverHash']});staff.append({'id':'admin-2','login':'admin2','name':'Synthetic admin 2','role':'admin','active':True,'pass':auth['serverHash']});assert httpx.put(base+'/api/staff',headers=headers,json={'staff':staff}).status_code==200
+        staff=httpx.get(base+'/api/staff',headers=headers).json()['staff'];expected=staff.copy();staff.append({'id':'cashier-2','login':'cashier2','name':'Synthetic cashier','role':'cashier','active':True,'pass':auth['serverHash']});staff.append({'id':'admin-2','login':'admin2','name':'Synthetic admin 2','role':'admin','active':True,'pass':auth['serverHash']});assert httpx.put(base+'/api/staff',headers=headers,json={'staff':staff,'expected':expected}).status_code==200
         for num,login in [(1,'admin'),(2,'cashier2'),(3,'admin2')]:
             profile=root/('browser'+str(num));browser=subprocess.Popen([CHROME,'--headless=new','--no-first-run','--disable-extensions','--remote-debugging-port=0',f'--user-data-dir={profile}',base+'/'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             active=profile/'DevToolsActivePort'

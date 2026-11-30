@@ -2011,7 +2011,7 @@ function go(view,historyReady=false){
       document.getElementById('pageTitle').textContent=VIEW_TITLES.reports;document.getElementById('mobileReports').textContent='Касса';
       document.getElementById('main').scrollTop=0;document.getElementById('sidebar').classList.remove('open');reportLoadState('loading');
     }
-    return window.__gvLoadHistory(view).then(ok=>{if(generation!==navigationGeneration)return;if(!ok)throw new Error('history unavailable');go(view,true);}).catch(()=>{if(generation!==navigationGeneration)return;if(view==='reports')reportLoadState('error');else toast('Не удалось загрузить историю. Проверьте связь.',true);});
+    return Promise.resolve(view==='staff' && window.__gvLoadStaff ? window.__gvLoadStaff() : true).then(ok=>{if(!ok)throw new Error('staff unavailable');return window.__gvLoadHistory(view);}).then(ok=>{if(generation!==navigationGeneration)return;if(!ok)throw new Error('history unavailable');go(view,true);}).catch(()=>{if(generation!==navigationGeneration)return;if(view==='reports')reportLoadState('error');else {if(view==='staff'){document.getElementById('staffBody').replaceChildren();document.getElementById('staffStats').replaceChildren();}toast('Не удалось загрузить данные с сервера. Проверьте связь.',true);}});
   }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.getElementById('view-'+view)?.classList.add('active');
@@ -3401,7 +3401,7 @@ function renderStaff(){
       <td class="num">${fmt(x.revenue)}</td>
       <td><div class="row-actions">
         <button data-staff-edit="${u.id}" title="Изменить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L20 8l-4-4L4 16v4Z"/></svg></button>
-        <button data-staff-del="${u.id}" title="Удалить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+        <button data-staff-del="${u.id}" title="Закрыть доступ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       </div></td>
     </tr>`;
   }).join('');
@@ -3428,6 +3428,15 @@ function renderStaff(){
   document.querySelectorAll('[data-staff-del]').forEach(b=> b.onclick = ()=> deleteStaff(b.dataset.staffDel));
 }
 
+function recoverStaffId(login,role){
+  try{
+    const records=JSON.parse(localStorage.getItem('greenville_staff_recovery_v1')||'[]');
+    const key=v=>{v=String(v||'').trim().toLowerCase();return /^[+\d\s()-]+$/.test(v) && isPhone(toPhone(v))?toPhone(v):v;};
+    const ids=new Set(records.filter(x=>x && x.role===role && key(x.login)===key(login) && typeof x.id==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x.id)).map(x=>x.id));
+    if(ids.size!==1)return null;
+    const id=[...ids][0];return STAFF.some(x=>String(x.id)===id)?null:id;
+  }catch(e){return null;}
+}
 function openStaffForm(id=null){
   if(!isAdmin()){ toast('Доступ только у администратора', true); return; }
   const u = id ? STAFF.find(x=>x.id===id) : null;
@@ -3467,7 +3476,7 @@ function openStaffForm(id=null){
   document.getElementById('formSave').dataset.id = u ? u.id : '';
   const err = document.getElementById('f-stafferr');
   const telInp = document.getElementById('f-slogin');
-  document.getElementById('formSave').onclick = ()=>{
+  document.getElementById('formSave').onclick = async ()=>{
     const name = document.getElementById('f-sname').value.trim();
     const telInp = document.getElementById('f-slogin');
     const pass = document.getElementById('f-spass').value;
@@ -3495,15 +3504,14 @@ function openStaffForm(id=null){
       const otherAdmins = STAFF.filter(x=>x.role==='admin' && x.active && x.id!==u.id).length;
       if(!otherAdmins) return fail('Это единственный администратор — сначала назначьте другого');
     }
-    if(u){
-      u.name = name; u.login = login; u.role = role; u.active = active;
-      if(pass) u.pass = hashPass(pass);
-      toast('Сотрудник сохранён');
-    } else {
-      STAFF.push({id:'u'+Date.now().toString(36), login, name, role, active, pass:hashPass(pass), created:new Date().toISOString()});
-      toast('Сотрудник добавлен: ' + name);
-    }
-    saveAuth();
+    if(!window.__gvSaveStaff){fail('Нет соединения с сервером. Сотрудник не сохранён.');return;}
+    const expected=structuredClone(STAFF),next=structuredClone(STAFF),recoveredId=u?null:recoverStaffId(login,role);
+    if(u){const target=next.find(x=>x.id===u.id);Object.assign(target,{name,login,role,active});if(pass)target.pass=hashPass(pass);}
+    else next.push({id:recoveredId||(globalThis.crypto?.randomUUID?'u'+crypto.randomUUID():'u'+Date.now().toString(36)),login,name,role,active,pass:hashPass(pass),created:new Date().toISOString()});
+    const button=document.getElementById('formSave');button.disabled=true;
+    let result;try{result=await window.__gvSaveStaff(next,expected);}finally{button.disabled=false;}
+    if(!result?.ok){fail(result?.msg||'Нет подтверждения сервера. Обновите список перед повтором.');return;}
+    toast(u?'Сотрудник сохранён':recoveredId?'Сотрудник добавлен с прежним идентификатором':'Сотрудник добавлен: '+name);
     if(CURRENT){ const me = STAFF.find(x=>x.id===CURRENT.id); if(me) CURRENT = me; }
     closeModals();
     renderStaff(); applyRole(); renderHistory();
@@ -3524,9 +3532,10 @@ function openStaffForm(id=null){
       fresh.type = 'tel';
       fresh.setAttribute('inputmode','tel');
       fresh.placeholder = '+998 90 123 45 67';
-      fresh.value = '';
+      fresh.value = u && isPhone(normPhone(u.login)) ? fmtPhone(u.login) : '';
       el.parentNode.replaceChild(fresh, el);
       watchPhone(fresh);
+      if(fresh.value)fresh.dispatchEvent(new Event('input',{bubbles:true}));
     } else {
       fresh.type = 'text';
       fresh.placeholder = 'например, admin';
@@ -3542,16 +3551,19 @@ function openStaffForm(id=null){
   setTimeout(()=>{ const el=document.getElementById('f-sname'); el && el.focus(); }, 60);
 }
 
-function deleteStaff(id){
+async function deleteStaff(id){
   if(!isAdmin()) return;
   const u = STAFF.find(x=>x.id===id); if(!u) return;
   if(CURRENT && CURRENT.id === u.id){ toast('Нельзя удалить самого себя', true); return; }
   if(u.role==='admin' && STAFF.filter(x=>x.role==='admin' && x.active).length <= 1){
     toast('Это последний администратор', true); return;
   }
-  if(!confirm(`Удалить сотрудника «${u.name}»? Логин перестанет работать.`)) return;
-  STAFF = STAFF.filter(x=>x.id!==id);
-  saveAuth(); renderStaff(); toast('Сотрудник удалён');
+  if(!confirm(`Закрыть доступ сотруднику «${u.name}»? Логин перестанет работать.`)) return;
+  if(!window.__gvSaveStaff){toast('Нет соединения с сервером',true);return;}
+  const expected=structuredClone(STAFF),next=structuredClone(STAFF);next.find(x=>x.id===id).active=false;
+  const result=await window.__gvSaveStaff(next,expected);
+  if(!result?.ok){toast(result?.msg||'Нет подтверждения сервера. Обновите список.',true);return;}
+  renderStaff();toast('Доступ сотрудника закрыт');
 }
 
 /* ================= HISTORY ================= */
@@ -4875,12 +4887,13 @@ function init(){
   document.getElementById('btnUser').onclick = openUserMenu;
   document.getElementById('umClose').onclick = closeModals;
   document.getElementById('umLogout').onclick = ()=>{ logout(); const el=document.getElementById('loginErr'); if(el) el.hidden=true; };
-  document.getElementById('umSavePass').onclick = ()=>{
+  document.getElementById('umSavePass').onclick = async ()=>{
     const v = document.getElementById('umNewPass').value;
     if(v.length < 4){ toast('Пароль минимум 4 символа', true); return; }
-    const me = STAFF.find(x=>x.id===CURRENT.id);
-    me.pass = hashPass(v);
-    saveAuth();
+    if(!window.__gvChangeOwnPassword){toast('Нет соединения с сервером',true);return;}
+    const btn=document.getElementById('umSavePass');btn.disabled=true;let ok=false;
+    try{ok=await window.__gvChangeOwnPassword(v);}finally{btn.disabled=false;}
+    if(!ok){toast('Пароль не подтверждён сервером. Проверьте соединение.',true);return;}
     document.getElementById('umNewPass').value = '';
     toast('Пароль изменён');
   };
@@ -6178,6 +6191,28 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if(conf) paint('off','Нужен вход');
   };
 
+  window.__gvLoadStaff=async()=>{
+    if(!CURRENT || !isAdmin())return false;
+    const o=await api('GET','/api/staff');if(!o?.ok || !Array.isArray(o.staff))return false;
+    try{
+      const key='greenville_staff_recovery_v1',saved=JSON.parse(localStorage.getItem(key)||'[]');
+      const candidates=(STAFF||[]).filter(x=>x && !o.staff.some(y=>String(y.id)===String(x.id) && JSON.stringify(y)===JSON.stringify(x)));
+      if(candidates.length){const existing=new Set(saved.map(x=>JSON.stringify(x)));localStorage.setItem(key,JSON.stringify([...saved,...candidates.filter(x=>!existing.has(JSON.stringify(x)))]));}
+      localStorage.setItem(AUTH_KEY,JSON.stringify({staff:o.staff}));
+    }catch(e){return false;}
+    STAFF=o.staff;return true;
+  };
+  window.__gvChangeOwnPassword=async password=>{try{const o=await api('POST','/api/experimental/self-password',{password});return !!o?.ok;}catch(e){return false;}};
+  window.__gvSaveStaff=async(next,expected)=>{
+    if(!CURRENT || !isAdmin())return {ok:false,msg:'Только администратор'};
+    try{
+      const o=await api('PUT','/api/staff',{staff:next,expected});
+      if(!o?.ok || !Array.isArray(o.records))return {ok:false,msg:o?.msg||'Нет подтверждения сервера. Обновите список перед повтором.'};
+      STAFF=o.records;try{localStorage.setItem(AUTH_KEY,JSON.stringify({staff:STAFF}));}catch(e){}
+      return {ok:true};
+    }catch(e){return {ok:false,msg:'Нет подтверждения сервера. Обновите список перед повтором.'};}
+  };
+
   /* список сотрудников с сервера — чтобы на новом телефоне сразу был нужный логин */
   function pullStaff(){
     if(!conf || !token) return Promise.resolve(false);
@@ -6296,12 +6331,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
      Список сотрудников и пароли хранятся на сервере: добавили продавца на одном
      телефоне — он сразу может войти со своего. */
   function hookStaff(){
-    if(typeof window.saveAuth !== 'function'){ setTimeout(hookStaff, 250); return; }
-    const orig = window.saveAuth;
-    window.saveAuth = function(){
-      orig.apply(this, arguments);
-      if(conf && token && typeof STAFF !== 'undefined'){ pushStaff(); }
-    };
+    // Staff changes are explicit, server-confirmed operations.
   }
   let staffDirty = null;
   function pushStaff(){

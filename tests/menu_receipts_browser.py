@@ -66,8 +66,8 @@ with tempfile.TemporaryDirectory(prefix='gv-mobile-report-',ignore_cleanup_error
   dev.evaluate("document.querySelector('#formSave').click()")
   wait_for(lambda:any(p.get('id')=='p' and p.get('barcode')=='updated-128' for p in json.loads((db/'db.json').read_text(encoding='utf8'))['products']))
   admin=httpx.post(base+'/api/login',json={'login':'admin','pass':'synthetic-only'}).json();headers={'Authorization':'Bearer '+admin['token']}
-  staff=httpx.get(base+'/api/staff',headers=headers).json()['staff'];staff.append({'id':'employee-id','login':'employee','name':'Test','role':'cashier','active':True,'pass':dev.evaluate("hashPass('synthetic-only')")})
-  assert httpx.put(base+'/api/staff',headers=headers,json={'staff':staff}).status_code==200
+  staff=httpx.get(base+'/api/staff',headers=headers).json()['staff'];expected=staff.copy();staff.append({'id':'employee-id','login':'employee','name':'Test','role':'cashier','active':True,'pass':dev.evaluate("hashPass('synthetic-only')")})
+  assert httpx.put(base+'/api/staff',headers=headers,json={'staff':staff,'expected':expected}).status_code==200
   dev.evaluate("logout()")
   dev.call('Page.reload')
   wait_for(lambda:dev.evaluate("document.readyState==='complete' && !!document.querySelector('#loginForm')"))

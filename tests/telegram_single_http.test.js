@@ -8,7 +8,7 @@ test('admin direct test performs one request with no database writes',async()=>{
  try{
   let ready=false;for(let i=0;i<100;i++){try{if((await fetch(base+'/api/health')).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,50))}assert.ok(ready);
   const login=await fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'admin',pass:'synthetic-only'})}).then(r=>r.json()),headers={authorization:'Bearer '+login.token,'content-type':'application/json'};
-  const staff=(await fetch(base+'/api/staff',{headers}).then(r=>r.json())).staff;staff.push({id:'c',login:'cashier',name:'Тест',role:'cashier',active:true,pass:login.serverHash});assert.equal((await fetch(base+'/api/staff',{method:'PUT',headers,body:JSON.stringify({staff})})).status,200);
+  const staff=(await fetch(base+'/api/staff',{headers}).then(r=>r.json())).staff;const expected=structuredClone(staff);staff.push({id:'c',login:'cashier',name:'Тест',role:'cashier',active:true,pass:login.serverHash});assert.equal((await fetch(base+'/api/staff',{method:'PUT',headers,body:JSON.stringify({staff,expected})})).status,200);
   const cashier=await fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'cashier',pass:'synthetic-only'})}).then(r=>r.json());
   const payload={confirm:true,operationId:crypto.randomUUID()},send=h=>fetch(base+'/api/experimental/telegram-test',{method:'POST',headers:h,body:JSON.stringify(payload)});
   assert.equal((await send({'content-type':'application/json'})).status,401);assert.equal((await send({'content-type':'application/json',authorization:'Bearer '+cashier.token})).status,403);

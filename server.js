@@ -48,6 +48,21 @@ const FILE_RATE = path.join(DATA_DIR, 'rate.json');
 const FILE_LOG  = path.join(DATA_DIR, 'changes.log');
 const FILE_SESS = path.join(DATA_DIR, 'sessions.json');
 let experimentalStorageUncertain = false;
+let staffStorageUncertain = false;
+
+function persistStaff(value){
+  const tmp=FILE_AUTH+'.'+process.pid+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';
+  let fd=null,renamed=false;
+  try{
+    fd=fs.openSync(tmp,'wx',0o600);fs.writeFileSync(fd,JSON.stringify(value));fs.fsyncSync(fd);fs.closeSync(fd);fd=null;
+    for(let attempt=0;;attempt++){
+      try{fs.renameSync(tmp,FILE_AUTH);renamed=true;break;}
+      catch(error){if(process.platform!=='win32' || attempt>=3 || !['EACCES','EPERM','EBUSY'].includes(error.code))throw error;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,40*(attempt+1));}
+    }
+    if(process.platform!=='win32'){const dir=fs.openSync(DATA_DIR,'r');try{fs.fsyncSync(dir);}finally{fs.closeSync(dir);}}
+  }catch(error){if(renamed)staffStorageUncertain=true;throw error;}
+  finally{if(fd!==null)try{fs.closeSync(fd);}catch(e){}if(!renamed)try{fs.unlinkSync(tmp);}catch(e){}}
+}
 
 function persistExperimentalDb(value){
   const tmp=FILE_DB+'.'+process.pid+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';
@@ -135,8 +150,11 @@ if(fs.existsSync(FILE_DB)){
     process.exit(1);
   }
 }else DB={products:[],customers:[],sales:[],counter:1001,bonusPct:5};
-let AUTH = readJson(FILE_AUTH, null);
-if(!AUTH) AUTH = {staff:[]};
+let AUTH={staff:[]};
+if(fs.existsSync(FILE_AUTH)){
+  try{AUTH=JSON.parse(fs.readFileSync(FILE_AUTH,'utf8'));if(!AUTH || typeof AUTH!=='object' || !Array.isArray(AUTH.staff))throw Error('Некорректный список сотрудников');}
+  catch(e){console.error('Невозможно открыть существующий список сотрудников; запуск остановлен:',e.message);process.exit(1);}
+}
 let REV = 0;
 const STATE_INSTANCE=crypto.randomBytes(12).toString('hex');
 let dbDirty = false;
@@ -341,6 +359,7 @@ const server = http.createServer(async (req, res)=>{
     }
 
     if(p === '/api/login' && req.method === 'POST'){
+      if(staffStorageUncertain)return json(res,503,{ok:false,msg:'Состояние сотрудников не подтверждено; требуется перезапуск сервера'});
       const k = rateKey(req);
       if(!rateCheck(k)) return json(res, 429, {ok:false, msg:'Слишком много попыток. Подождите 10 минут'});
       const b = await readBody(req, 4096);
@@ -405,6 +424,7 @@ const server = http.createServer(async (req, res)=>{
       return json(res, 200, {ok:true, firstRun: !(AUTH.staff||[]).length, canCreate: !!CLOUD_PASS, count:(AUTH.staff||[]).length});
     }
 
+    if(staffStorageUncertain && p.startsWith('/api/'))return json(res,503,{ok:false,msg:'Состояние сотрудников не подтверждено; требуется перезапуск сервера'});
     const me = who(req);
     if(p.startsWith('/api/') && !me) return json(res, 401, {ok:false, msg:'Нужно войти'});
     if(!experimentalReceiptLedger && me && me.role!=='admin' && p.startsWith('/api/'))return json(res,403,{ok:false,msg:'Для работы сотрудника требуется защищённый протокол'});
@@ -824,33 +844,51 @@ const server = http.createServer(async (req, res)=>{
       return json(res, 200, {ok:true, staff:(AUTH.staff||[]).map(x=>({id:x.id, login:x.login, name:x.name, role:x.role, active:x.active, created:x.created, pass:x.pass}))});
     }
 
+    if(experimentalReceiptLedger && p==='/api/experimental/self-password' && req.method==='POST'){
+      if(staffStorageUncertain)return json(res,503,{ok:false,msg:'Состояние сотрудников не подтверждено'});
+      const b=await readBody(req,4096),pass=String(b.password||'');
+      if(pass.length<4 || pass.length>200)return json(res,400,{ok:false,msg:'Пароль должен содержать от 4 до 200 символов'});
+      const nextAuth=structuredClone(AUTH),user=(nextAuth.staff||[]).find(x=>String(x.id)===String(me.id));
+      if(!user || !user.active)return json(res,403,{ok:false,msg:'Нет доступа'});
+      user.pass=hashPass(pass);
+      try{persistStaff(nextAuth);}catch(error){return json(res,503,{ok:false,msg:'Пароль не сохранён на диске'});}
+      AUTH=nextAuth;return json(res,200,{ok:true});
+    }
+
     /* --- сотрудники: список с паролями (только админ) --- */
     if(p === '/api/staff' && req.method === 'GET'){
       if(me.role !== 'admin') return json(res, 403, {ok:false, msg:'Только администратор'});
+      if(staffStorageUncertain)return json(res,503,{ok:false,msg:'Состояние сотрудников не подтверждено; требуется перезапуск сервера'});
       return json(res, 200, {ok:true, staff:AUTH.staff||[]});
     }
     if(p === '/api/staff' && req.method === 'PUT'){
       if(me.role !== 'admin') return json(res, 403, {ok:false, msg:'Только администратор'});
+      if(staffStorageUncertain)return json(res,503,{ok:false,msg:'Состояние записи сотрудников не подтверждено; требуется перезапуск сервера'});
       const b = await readBody(req, 512*1024);
+      if(experimentalReceiptLedger && (!Array.isArray(b.expected) || JSON.stringify(b.expected)!==JSON.stringify(AUTH.staff||[])))return json(res,409,{ok:false,msg:'Список сотрудников изменился. Обновите данные и повторите.'});
       const list = Array.isArray(b.staff) ? b.staff : [];
       const before = new Map((AUTH.staff||[]).map(x=>[String(x.id), x]));
       const out = [];
+      if(experimentalReceiptLedger && [...before.keys()].some(id=>!list.some(x=>String(x?.id)===id)))return json(res,409,{ok:false,msg:'Удаление сотрудников недоступно. Закройте доступ вместо удаления.'});
+      if(new Set(list.map(x=>String(x?.id||''))).size!==list.length)return json(res,400,{ok:false,msg:'Повторяющийся идентификатор сотрудника'});
       for(const x of list){
-        if(!x || !x.login) continue;
+        if(!x || !x.login || !x.id) return json(res,400,{ok:false,msg:'Некорректная запись сотрудника'});
         const login = String(x.login).trim().toLowerCase();
         const old = before.get(String(x.id));
         // пароль: если пришёл прежний хэш — оставляем как есть; если новый — сохраняем
         const pass = (x.pass && x.pass !== (old && old.pass)) ? x.pass : ((old && old.pass) || x.pass || '');
-        if(!pass) continue;                        // без пароля сотрудник не сможет войти
+        if(!pass) return json(res,400,{ok:false,msg:'Для сотрудника требуется пароль'});
         out.push({id:String(x.id), login, name:String(x.name||login).trim(), role:(x.role==='admin'?'admin':'cashier'),
                   active:x.active !== false, pass, created:x.created || new Date().toISOString()});
       }
+      for(const x of out){const old=before.get(x.id);if(old && String(old.login).toLowerCase()===x.login)continue;const norm=v=>/^[+\d\s()-]+$/.test(v)&&/^998\d{9}$/.test(toPhone(v))?toPhone(v):v.toLowerCase();if(out.some(y=>y.id!==x.id && norm(y.login)===norm(x.login)))return json(res,409,{ok:false,msg:'Такой логин уже занят'});}
       // не даём остаться без администратора
-      if(!out.some(x=>x.role==='admin')) return json(res, 400, {ok:false, msg:'Должен остаться хотя бы один администратор'});
-      AUTH.staff = out;
-      saveAuth();
+      if(!out.some(x=>x.role==='admin' && x.active)) return json(res, 400, {ok:false, msg:'Должен остаться хотя бы один активный администратор'});
+      const nextAuth={...AUTH,staff:out};
+      try{persistStaff(nextAuth);}catch(error){return json(res,503,{ok:false,msg:'Сотрудники не сохранены на диске'});}
+      AUTH=nextAuth;
       logChange(me, 'staff', 'сотрудников '+AUTH.staff.length);
-      return json(res, 200, {ok:true, staff:AUTH.staff.length});
+      return json(res, 200, {ok:true, staff:AUTH.staff.length,records:AUTH.staff});
     }
 
     /* --- кто сейчас работает --- */

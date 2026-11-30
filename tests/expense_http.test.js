@@ -12,8 +12,8 @@ test('expense HTTP retry writes one event without changing sale or stock',async(
   const call=()=>fetch(base+'/api/experimental/expense',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+login.token},body:JSON.stringify({receipt:op})}).then(r=>r.json());
   const [a,b]=await Promise.all([call(),call()]);assert.deepEqual([a.duplicate,b.duplicate].sort(),[false,true]);
   const data=JSON.parse(fs.readFileSync(path.join(dir,'db.json')));assert.equal(data.expenses.length,1);assert.equal(data.products[0].stock,10);assert.equal(data.sales.length,0);
-  const headers={authorization:'Bearer '+login.token};const staff=(await fetch(base+'/api/staff',{headers}).then(r=>r.json())).staff;staff.push({id:'cashier',login:'cashier',name:'Продавец',role:'cashier',active:true,pass:login.serverHash});
-  assert.equal((await fetch(base+'/api/staff',{method:'PUT',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({staff})})).status,200);
+  const headers={authorization:'Bearer '+login.token};const staff=(await fetch(base+'/api/staff',{headers}).then(r=>r.json())).staff;const expected=structuredClone(staff);staff.push({id:'cashier',login:'cashier',name:'Продавец',role:'cashier',active:true,pass:login.serverHash});
+  assert.equal((await fetch(base+'/api/staff',{method:'PUT',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({staff,expected})})).status,200);
   const cashier=await fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'cashier',pass:'synthetic-only'})}).then(r=>r.json());
   const independent=user=>fetch(base+'/api/experimental/expense',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+user.token},body:JSON.stringify({receipt:{...op,cashierId:user.id,operationId:crypto.randomUUID()}})}).then(r=>r.json());
   const both=await Promise.all([independent(login),independent(cashier)]);assert.equal(both[0].ok,true);assert.equal(both[1].ok,false);

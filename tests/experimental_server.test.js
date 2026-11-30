@@ -38,9 +38,9 @@ test('actual isolated server: parallel transactions, repeat, conflict and restar
   const staffRequest=()=>fetch(base+'/api/staff',{headers:{authorization:'Bearer '+token}}).then(r=>r.json());
   const staff=(await staffRequest()).staff;
   function hashPass(value){let h1=0x811c9dc5,h2=0x01000193;for(const c of 'gv:'+value){h1^=c.charCodeAt(0);h1=(h1*16777619)>>>0;h2=((h2+c.charCodeAt(0))*31+(h1>>>8))>>>0}return h1.toString(36)+h2.toString(36)}
-  staff.push({id:'cashier-synthetic',login:'cashier-synthetic',name:'Тест',role:'cashier',active:true,pass:hashPass('synthetic-only')});
-  const putStaff=list=>fetch(base+'/api/staff',{method:'PUT',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({staff:list})});
-  assert.equal((await putStaff(staff)).status,200);
+  const expected=structuredClone(staff);staff.push({id:'cashier-synthetic',login:'cashier-synthetic',name:'Тест',role:'cashier',active:true,pass:hashPass('synthetic-only')});
+  const putStaff=(list,expected)=>fetch(base+'/api/staff',{method:'PUT',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({staff:list,expected})});
+  assert.equal((await putStaff(staff,expected)).status,200);
   const cashier=await post('/api/login',{login:'cashier-synthetic',pass:'synthetic-only'});assert.equal(cashier.status,200);
   const asCashier={headers:{authorization:'Bearer '+cashier.body.token}};
   const draft={id:crypto.randomUUID(),items:[{id:'p',name:'Товар',qty:1,price:100,isService:false}],discount:0,customerId:null,note:null};
@@ -96,8 +96,8 @@ test('actual isolated server: parallel transactions, repeat, conflict and restar
   const withCustomer={...receipt(),cashierId:'cashier-synthetic',customerId:'synthetic-customer'};
   assert.equal((await post('/api/experimental/receipt',{receipt:withCustomer},cashier.body.token)).status,200);
   assert.equal((await post('/api/experimental/receipt',{receipt:withCustomer},cashier.body.token)).body.duplicate,true);
-  const changed=await staffRequest();changed.staff.find(u=>u.id==='cashier-synthetic').active=false;
-  assert.equal((await putStaff(changed.staff)).status,200);
+  const changed=await staffRequest(),beforeChange=structuredClone(changed.staff);changed.staff.find(u=>u.id==='cashier-synthetic').active=false;
+  assert.equal((await putStaff(changed.staff,beforeChange)).status,200);
   assert.equal((await fetch(base+'/api/catalog',asCashier)).status,401);
   await stop();await start();const status=await post('/api/experimental/receipt-status',{receipt:a},token);assert.equal(status.body.status,'accepted');
   const state=JSON.parse(fs.readFileSync(path.join(dir,'db.json')));assert.equal(state.products[0].stock,8);assert.equal(state.sales.length,5);

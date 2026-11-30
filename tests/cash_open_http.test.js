@@ -8,8 +8,8 @@ test('two simultaneous cash openings allow one and replay remains idempotent',as
   let ready=false;for(let i=0;i<100;i++){try{if((await fetch(base+'/api/health')).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,50))}assert.ok(ready);
   const login=await fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'admin',pass:'synthetic-only'})}).then(r=>r.json());
   const headers={authorization:'Bearer '+login.token};const staff=(await fetch(base+'/api/staff',{headers}).then(r=>r.json())).staff;
-  staff.push({id:'cashier',login:'cashier',name:'Тест',role:'cashier',active:true,pass:login.serverHash});
-  assert.equal((await fetch(base+'/api/staff',{method:'PUT',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({staff})})).status,200);
+  const expected=structuredClone(staff);staff.push({id:'cashier',login:'cashier',name:'Тест',role:'cashier',active:true,pass:login.serverHash});
+  assert.equal((await fetch(base+'/api/staff',{method:'PUT',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({staff,expected})})).status,200);
   const cashier=await fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'cashier',pass:'synthetic-only'})}).then(r=>r.json());
   const denied=await fetch(base+'/api/experimental/cash-open',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+cashier.token},body:JSON.stringify({receipt:{operationId:crypto.randomUUID(),cashierId:cashier.id,openingBalance:1}})});assert.equal(denied.status,403);
   const a={operationId:crypto.randomUUID(),cashierId:login.id,kind:'cash_open',action:'open',openingBalance:10500},b={...a,operationId:crypto.randomUUID(),openingBalance:500};
