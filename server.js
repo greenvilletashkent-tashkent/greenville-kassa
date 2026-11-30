@@ -470,6 +470,7 @@ const server = http.createServer(async (req, res)=>{
     }
 
     if(experimentalReceiptLedger && p === '/api/experimental/cash' && req.method === 'GET'){
+      if(me.role!=='admin')return json(res,403,{ok:false,msg:'Только администратор'});
       if(!DB.cashRegister)return json(res,200,{ok:true,opened:false});
       try{const result={ok:true,opened:true,...require('./sync/cash_register').cashRegister(DB)};return json(res,200,me.role==='admin'?result:withoutFinancialSecrets(result));}
       catch(e){return json(res,409,{ok:false,msg:'Наличная касса не настроена'});}
@@ -481,9 +482,11 @@ const server = http.createServer(async (req, res)=>{
       catch(e){return json(res,e.storageError?503:409,{ok:false,msg:'Не удалось открыть кассу. Обновите данные и проверьте, не открыта ли она.'});}
     }
     if(experimentalReceiptLedger && p === '/api/experimental/expenses' && req.method === 'GET'){
+      if(me.role!=='admin')return json(res,403,{ok:false,msg:'Только администратор'});
       return json(res,200,{ok:true,expenses:me.role==='admin'?(DB.expenses||[]):withoutFinancialSecrets(DB.expenses||[])});
     }
     if(experimentalReceiptLedger && p === '/api/experimental/expense' && req.method === 'POST'){
+      if(me.role!=='admin')return json(res,403,{ok:false,msg:'Только администратор'});
       const b=await readBody(req,1024*1024);
       if(!b.receipt || String(b.receipt.cashierId||'')!==String(me.id))return json(res,403,{ok:false,msg:'Операция принадлежит другому сотруднику'});
       try{const result=experimentalReceiptLedger.changeExpense(Object.assign({},DB,{operations:DB.operations||{}}),b.receipt,persistWithTelegram('expense',b.receipt,me),me);DB=result.state;if(!result.duplicate)REV++;return json(res,200,{ok:true,duplicate:result.duplicate,expenseId:result.expenseId});}
@@ -519,6 +522,7 @@ const server = http.createServer(async (req, res)=>{
       const result=await telegramTestAttempts.get(key);return json(res,200,{ok:true,...result});
     }
     if(experimentalReceiptLedger && p === '/api/experimental/debts' && req.method === 'GET'){
+      if(me.role!=='admin')return json(res,403,{ok:false,msg:'Только администратор'});
       const debts=(DB.sales||[]).filter(s=>s.payments && (s.payments.debt>0 || (s.debtPayments||[]).length || (s.debtCorrections||[]).some(c=>(c.before?.payments?.debt||0)>0))).map(s=>{
         const c=(DB.customers||[]).find(x=>String(x.id)===String(s.customerId));
         return {id:s.id,operationId:s.operationId,date:s.date,customerId:s.customerId,customer:c?{id:c.id,name:c.name,phone:c.phone}:null,total:s.total,payments:s.payments,debtOutstanding:s.debtOutstanding,debtPayments:s.debtPayments,debtCorrections:s.debtCorrections||[],financialRevision:s.financialRevision||1,byId:s.byId,cashier:s.cashier,status:s.deleted?'cancelled':s.debtOutstanding===0?'closed':'open'};
@@ -526,6 +530,7 @@ const server = http.createServer(async (req, res)=>{
       return json(res,200,{ok:true,debts:me.role==='admin'?debts:withoutFinancialSecrets(debts)});
     }
     if(experimentalReceiptLedger && p === '/api/experimental/debt-payment' && req.method === 'POST'){
+      if(me.role!=='admin')return json(res,403,{ok:false,msg:'Только администратор'});
       const b=await readBody(req,1024*1024);
       if(!b.receipt || String(b.receipt.cashierId||'')!==String(me.id))return json(res,403,{ok:false,msg:'Операция принадлежит другому сотруднику'});
       const state=Object.assign({},DB,{operations:DB.operations||{}});

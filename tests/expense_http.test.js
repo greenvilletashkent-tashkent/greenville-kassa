@@ -16,10 +16,10 @@ test('expense HTTP retry writes one event without changing sale or stock',async(
   assert.equal((await fetch(base+'/api/staff',{method:'PUT',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({staff})})).status,200);
   const cashier=await fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'cashier',pass:'synthetic-only'})}).then(r=>r.json());
   const independent=user=>fetch(base+'/api/experimental/expense',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+user.token},body:JSON.stringify({receipt:{...op,cashierId:user.id,operationId:crypto.randomUUID()}})}).then(r=>r.json());
-  const both=await Promise.all([independent(login),independent(cashier)]);assert.ok(both.every(x=>x.ok&&!x.duplicate));
-  const cash=await fetch(base+'/api/experimental/cash',{headers:{authorization:'Bearer '+login.token}}).then(r=>r.json());assert.equal(cash.balance,9000);assert.equal(cash.movements.filter(x=>x.kind==='expense_create').length,3);
+  const both=await Promise.all([independent(login),independent(cashier)]);assert.equal(both[0].ok,true);assert.equal(both[1].ok,false);
+  const cash=await fetch(base+'/api/experimental/cash',{headers:{authorization:'Bearer '+login.token}}).then(r=>r.json());assert.equal(cash.balance,9500);assert.equal(cash.movements.filter(x=>x.kind==='expense_create').length,2);
   proc.kill();await new Promise(r=>proc.once('exit',r));proc=spawnServer();let restarted=false;for(let i=0;i<100;i++){try{if((await fetch(base+'/api/health')).ok){restarted=true;break}}catch{}await new Promise(r=>setTimeout(r,50))}assert.ok(restarted);
   const auth2=await fetch(base+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:'admin',pass:'synthetic-only'})}).then(r=>r.json());
-  const after=await fetch(base+'/api/experimental/cash',{headers:{authorization:'Bearer '+auth2.token}}).then(r=>r.json());assert.equal(after.balance,9000);assert.equal(after.movements.filter(x=>x.kind==='expense_create').length,3);
+  const after=await fetch(base+'/api/experimental/cash',{headers:{authorization:'Bearer '+auth2.token}}).then(r=>r.json());assert.equal(after.balance,9500);assert.equal(after.movements.filter(x=>x.kind==='expense_create').length,2);
  }finally{proc.kill();await new Promise(r=>proc.once('exit',r));fs.rmSync(dir,{recursive:true,force:true})}
 });

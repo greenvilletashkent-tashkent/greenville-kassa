@@ -148,7 +148,9 @@ function changeReceipt(state, change, persist, actor={}) {
     if(['cash','terminal','owner_card'].some(k=>!Number.isSafeInteger(refundable(sale,k)) || refundable(sale,k)<0))throw new Error('payment breakdown requires reconciliation');
     if(change.kind==='restore' && ((sale.refunds||[]).length || (sale.debtPayments||[]).length || (sale.debtCorrections||[]).length))throw new Error('payment breakdown requires reconciliation');
   }
-  if(actor.role!=='admin' && (['void','restore'].includes(change.kind) || (change.kind==='edit' && sale.paid)))throw new Error('forbidden');
+  if(actor.role!=='admin' && ['void','restore','edit'].includes(change.kind))throw new Error('forbidden');
+  if(actor.role!=='admin' && change.kind==='note' && sale.paid)throw new Error('forbidden');
+  if(change.kind==='edit' && sale.paid)throw new Error('paid receipt editing disabled');
   if(actor.role!=='admin' && String(sale.byId)!==String(actor.id))throw new Error('forbidden');
   if(['void','restore'].includes(change.kind) && sale.paid!==false && !sale.payments)throw new Error('payment history unavailable; manual reconciliation required');
   if((sale.revision||1)!==change.revision)throw new Error('sale revision conflict');
@@ -327,7 +329,7 @@ function importProducts(state,change,persist,actor={}){
 
 function repayDebt(state,change,persist,actor={}){
   if(!change || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(change.operationId||''))throw Error('invalid operation id');
-  if(!actor.id || !['admin','cashier'].includes(actor.role))throw Error('forbidden');
+  if(!actor.id || actor.role!=='admin')throw Error('forbidden');
   const hash=receiptHash(change),previous=state.operations[change.operationId];
   if(previous){if(previous.hash!==hash || previous.actorId!==actor.id)throw Error('operation id conflict');return {state,duplicate:true,saleId:previous.saleId};}
   if(!['cash','terminal','owner_card'].includes(change.method) || !Number.isSafeInteger(change.amount) || change.amount<=0)throw Error('invalid payment');

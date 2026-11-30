@@ -800,7 +800,7 @@ input,select{font:inherit;color:inherit}
 
 /* ───────── КАССА НА ТЕЛЕФОНЕ: только поиск, сканер и чек ───────── */
 @keyframes scanln{0%{top:8%}50%{top:88%}100%{top:8%}}
-.scan-ov{position:fixed;inset:0;z-index:120;background:rgba(4,20,14,.92);display:flex;align-items:center;justify-content:center;padding:14px}
+.scan-ov{position:fixed;inset:0;z-index:500;background:rgba(4,20,14,.92);display:flex;align-items:center;justify-content:center;padding:14px}
 .scan-box{width:min(460px,100%);background:#0d2a1e;border-radius:16px;overflow:hidden;color:#fff;display:flex;flex-direction:column}
 .scan-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;font-size:13.5px;font-weight:700}
 .scan-x{background:rgba(255,255,255,.12);border:0;color:#fff;width:30px;height:30px;border-radius:8px;font-size:15px;line-height:1}
@@ -869,9 +869,6 @@ input,select{font:inherit;color:inherit}
   .btn-service span{display:none}
   /* категории на телефоне сворачиваем: они занимали пол экрана */
   body.gv-phone .chips{display:none}
-  body.gv-cashier .view:not(#view-pos):not(#view-products):not(#view-reports){display:none!important}
-  body.gv-cashier .sidebar{display:none!important}
-  body.gv-cashier .menu-btn{display:none!important}
   body.gv-cashier .tb-right .user{display:none}
   /* кнопка выхода остаётся — иначе с телефона не выйти; прячем только меню */
   body.gv-cashier .topbar{gap:8px}
@@ -881,7 +878,7 @@ input,select{font:inherit;color:inherit}
   body.gv-cashier .cart-items:empty{display:none}
   /* на телефоне в режиме кассы — только поиск, сканер и чек */
   body.gv-cashier .btn-service{display:none}
-  body.gv-cashier .pos-catalog .chips,body.gv-cashier .chips{display:none!important}
+  body.gv-cashier .pos-catalog .chips{display:none!important}
   .cart-cust,.cart-note{display:none}
   /* шапка в одну строку, заголовок помельче — чтобы сетка начиналась выше */
   body.gv-phone .topbar{height:50px}
@@ -1002,6 +999,12 @@ input,select{font:inherit;color:inherit}
   body.gv-phone #reportCustom input{min-height:48px;font-size:16px}
 }
 #mobileReports{display:none}
+/* A single menu opens the same navigation on phones and computers. */
+.sidebar{transform:translateX(-100%);width:min(84vw,300px);max-width:300px}
+.sidebar.open{transform:none;box-shadow:0 0 0 100vmax rgba(3,20,13,.45),0 0 60px rgba(0,0,0,.4)}
+.topbar,.main{left:0}
+.menu-btn{display:flex;align-items:center;gap:4px;width:auto;min-width:48px;padding:0 6px;font-weight:700}
+#mobileReports,#mobileProducts,#mobileDebt,#mobileCash{display:none!important}
 
 
 
@@ -1133,8 +1136,8 @@ input,select{font:inherit;color:inherit}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c0-3.6 2.9-5.6 6.5-5.6s6.5 2 6.5 5.6M17 4.5a3 3 0 0 1 0 5.8"/></svg>
       Клиенты<kbd>F3</kbd>
     </button>
-    <button class="nav-item" id="debtNav" type="button">Долги</button>
-    <button class="nav-item" id="cashNav" type="button">Наличная касса</button>
+    <button class="nav-item admin-only" id="debtNav" type="button">Долги</button>
+    <button class="nav-item admin-only" id="cashNav" type="button">Наличная касса</button>
     <div class="nav-label mt">Управление</div>
     <button class="nav-item" data-view="shifts">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
@@ -1142,7 +1145,7 @@ input,select{font:inherit;color:inherit}
     </button>
     <button class="nav-item" data-view="history">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4.5h4.5"/><path d="M12 7.5V12l3 2"/></svg>
-      История продаж
+      Чеки
     </button>
     <button class="nav-item admin-only" data-view="staff">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c0-3.6 2.9-5.6 6.5-5.6s6.5 2 6.5 5.6M17 8.5v6M14 11.5h6"/></svg>
@@ -1166,6 +1169,7 @@ input,select{font:inherit;color:inherit}
 <header class="topbar">
   <button class="icon-btn menu-btn" id="menuBtn" aria-label="Меню">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    Меню
   </button>
   <div class="tb-title"><h1 id="pageTitle">Касса</h1></div>
   <button id="mobileReports" class="admin-only" hidden>Отчёты</button>
@@ -1360,11 +1364,14 @@ input,select{font:inherit;color:inherit}
 
   <!-- HISTORY -->
   <section class="view" id="view-history">
-    <div class="view-head"><div><p class="eyebrow">Журнал</p><h2>История продаж</h2><p class="sub">Все чеки магазина. Нажмите, чтобы открыть детали.</p></div></div>
+    <div class="view-head"><div><p class="eyebrow">Журнал</p><h2>Чеки</h2><p class="sub">Нажмите на чек, чтобы открыть детали.</p></div></div>
     <div class="panel">
+      <div class="row2"><label>Номер чека<input id="histSearch" type="search" placeholder="Номер чека"></label><label>Продавец<input id="histCashier" type="search" placeholder="Имя продавца"></label></div>
+      <div class="row2"><label>С даты<input id="histFrom" type="date"></label><label>По дату<input id="histTo" type="date"></label></div>
       <div class="hist-sum" id="histSum"></div>
       <div class="hist-tabs" id="histTabs">
         <button class="chip active" data-hist="all">Все</button>
+        <button class="chip" data-hist="paid">Оплаченные</button>
         <button class="chip" data-hist="unpaid">Ждут оплаты</button>
         <button class="chip" data-hist="notes">С примечанием</button>
         <button class="chip" data-hist="deleted">Удалённые</button>
@@ -1777,7 +1784,7 @@ const ROLE_NAMES = {admin:'Администратор', cashier:'Кассир'};
 /* что доступно каждой роли */
 const ROLE_RULES = {
   admin:  {views:['pos','products','reports','customers','shifts','staff','history','settings'], canDiscount:true,  canEditCatalog:true,  canSeeAllChecks:true},
-  cashier:{views:['pos','products','customers','history'],                                          canDiscount:true,  canEditCatalog:false, canSeeAllChecks:false}
+  cashier:{views:['pos','history'],                                                                 canDiscount:true,  canEditCatalog:false, canSeeAllChecks:false}
 };
 function can(view){ return !CURRENT || (ROLE_RULES[CURRENT.role]||ROLE_RULES.cashier).views.includes(view); }
 function isAdmin(){ return CURRENT && CURRENT.role === 'admin'; }
@@ -1895,8 +1902,8 @@ function applyRole(){
      продавцу разрешено посмотреть список товаров) */
   {
     const cur = document.querySelector('.view.active');
-    const inProducts = cur && cur.id === 'view-products' && can('products');
-    if(phone && !isAdmin() && !inProducts){
+    const allowed = cur && can(cur.id.replace('view-',''));
+    if(phone && !isAdmin() && !allowed){
     const active = document.querySelector('.view.active');
     if(active && active.id !== 'view-pos'){
       document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-pos'));
@@ -1981,7 +1988,7 @@ let editSaleId = null;      // чек, который правим
 let newSaleSeq = 0;         // номер чеков из текущей сессии (для истории)
 
 /* ---------------- NAV ---------------- */
-const VIEW_TITLES = {pos:'Касса',products:'Товары и склад',reports:'Отчёты',customers:'Клиенты',shifts:'Смены',staff:'Сотрудники',history:'История продаж',settings:'Настройки'};
+const VIEW_TITLES = {pos:'Касса',products:'Товары и склад',reports:'Отчёты',customers:'Клиенты',shifts:'Смены',staff:'Сотрудники',history:'Чеки',settings:'Настройки'};
 let navigationGeneration=0;
 function reportLoadState(state){
   const message=document.getElementById('reportLoadState'),content=document.getElementById('reportContent'),controls=document.getElementById('periodSwitch');
@@ -1996,6 +2003,7 @@ function go(view,historyReady=false){
   if(!can(view)){ toast('Доступ только у администратора', true); return; }
   const generation=++navigationGeneration;
   if(!historyReady && window.__gvLoadHistory && ['history','reports','shifts','staff'].includes(view)){
+    document.getElementById('sidebar').classList.remove('open');
     if(view==='reports'){
       document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('view-reports').classList.add('active');
       document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.view==='reports'));
@@ -2549,6 +2557,7 @@ function showReceipt(sale){
   const isOrder = !sale.paid && !sale.deleted;
   document.getElementById('rcptNum').textContent = 'Чек #' + sale.id;
   document.getElementById('rcptDate').textContent = d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  document.getElementById('rcptDate').textContent += ' · '+String(sale.cashier||'Продавец не указан');
   document.getElementById('rcptLines').innerHTML = sale.items.map(i=>`
     <div class="rl"><div class="rl-name">${esc(i.name)}${i.isService?' · услуга':''}</div><div class="rl-total">${fmt(i.price*i.qty)}</div><div class="rl-qty">${i.qty} × ${fmt(i.price)}</div></div>
   `).join('');
@@ -2592,16 +2601,16 @@ function showReceipt(sale){
   const byPay = document.getElementById('btnOrderPay');
   if(byPay){ byPay.textContent = isOrder ? 'Оплатить' : 'Оплата'; }
   const bNote = document.getElementById('btnOrderNote');
-  if(bNote) bNote.textContent = hasNote(sale) ? 'Примечание ✎' : 'Примечание';
+  if(bNote){bNote.textContent = hasNote(sale) ? 'Примечание ✎' : 'Примечание';bNote.hidden=!isAdmin() && !!sale.paid;}
   const delBtn = document.getElementById('btnOrderDelete');
   const delBox = document.getElementById('orderActions');
   if(delBox){ delBox.hidden = false; delBox.style.display = 'flex'; }
   if(delBtn){
     delBtn.textContent = sale.deleted ? 'Вернуть чек' : 'Удалить чек';
-    delBtn.hidden = false;
+    delBtn.hidden = !isAdmin();
   }
   const editBtn = document.getElementById('btnEditSale');
-  if(editBtn) editBtn.disabled = !!sale.deleted;
+  if(editBtn){editBtn.hidden=!isAdmin() || !!sale.paid;editBtn.disabled = !!sale.deleted;}
   const payBtn = document.getElementById('btnOrderPay');
   if(payBtn) payBtn.disabled = !!sale.deleted;
   const correctionButton=document.getElementById('btnCorrectPayment');
@@ -3555,13 +3564,16 @@ function renderHistory(){
 
   document.querySelectorAll('#histTabs .chip').forEach(b=> b.classList.toggle('active', b.dataset.hist===histFilter));
 
-  if(histFilter==='unpaid') all = orders;
+  if(histFilter==='paid') all = all.filter(s=>s.paid && !s.deleted);
+  else if(histFilter==='unpaid') all = orders;
   else if(histFilter==='notes') all = all.filter(s=>hasNote(s) && !s.deleted);
   else if(histFilter==='deleted') all = all.filter(s=>s.deleted);
+  const query=(document.getElementById('histSearch').value||'').trim().toLowerCase(),cashier=(document.getElementById('histCashier').value||'').trim().toLowerCase(),from=document.getElementById('histFrom').value,to=document.getElementById('histTo').value;
+  all=all.filter(s=>{const day=window.greenvillePaymentReporting.dayKey(s.date);return (!query||String(s.id).toLowerCase().includes(query))&&(!cashier||String(s.cashier||'').toLowerCase().includes(cashier))&&(!from||day>=from)&&(!to||day<=to);});
 
   const list = histFilter==='unpaid'
-    ? all.slice().sort((a,b)=> new Date(a.date) - new Date(b.date)).slice(0,120)
-    : all.slice().sort((a,b)=> new Date(b.date) - new Date(a.date)).slice(0,120);
+    ? all.slice().sort((a,b)=> new Date(a.date) - new Date(b.date))
+    : all.slice().sort((a,b)=> new Date(b.date) - new Date(a.date));
   document.getElementById('histBody').innerHTML = list.map(s=>{
     const d = new Date(s.date);
     const st = s.deleted ? '<span class="pill out">удалён</span>'
@@ -3581,7 +3593,7 @@ function renderHistory(){
       <td><span class="pill ${s.paid?'ok':s.deleted?'out':'low'}" title="${esc(payDetail(s))}">${s.paid ? (s.payments?'Несколько способов':(PAY_NAMES[s.pay]||s.pay)) : '—'}</span></td>
       <td class="num">${fmt(s.total)}</td>
       <td><div class="row-actions"><button data-view-sale="${s.id}" title="Открыть чек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>${
-        `<button data-del-sale="${s.id}" title="${s.deleted?'Вернуть чек':'Удалить чек'}" style="color:${s.deleted?'#2b7':'#c0605a'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${s.deleted?'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>':'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'}</svg></button>`
+        isAdmin()?`<button data-del-sale="${s.id}" title="${s.deleted?'Вернуть чек':'Удалить чек'}" style="color:${s.deleted?'#2b7':'#c0605a'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${s.deleted?'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>':'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'}</svg></button>`:''
       }${
         !s.paid && !s.deleted ? `<button data-pay-sale="${s.id}" title="Оплатить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h18v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z"/><path d="M3 11h18M7 15h3"/></svg></button>` : ''
       }</div></td>
@@ -3701,9 +3713,15 @@ function openProductForm(id=null){
       <label>Остаток (шт)<input id="f-stock" type="number" value="${p.stock}" step="1" placeholder="0"></label>
       <label>Артикул<input id="f-sku" type="text" value="${p.sku}" placeholder="SP-001"></label>
     </div>
-    <label>Штрихкод<input id="f-barcode" type="text" inputmode="numeric" value="${p.barcode||''}" placeholder="Например, 4522909000197"></label>
+    <label>Штрихкод<div style="display:flex;gap:8px"><input id="f-barcode" type="text" value="${esc(p.barcode||'')}" placeholder="Например, 4522909000197"><button type="button" id="btnScanProduct" aria-label="Сканировать штрихкод">📷</button></div></label>
+    <p id="f-barcode-warning" class="hint" style="color:#b54842" hidden></p>
     <p class="hint" style="margin-top:-4px">Необязательно. Если указан — товар находится сканером на кассе.</p>
   `;
+  const barcodeField=document.getElementById('f-barcode');
+  const checkBarcode=()=>{const code=barcodeField.value.trim();const duplicate=code && DB.products.find(x=>String(x.id)!==String(editingId) && String(x.barcode||'').trim()===code);const warning=document.getElementById('f-barcode-warning');warning.hidden=!duplicate;warning.textContent=duplicate?'Этот штрихкод уже указан у товара «'+duplicate.name+'».':'';};
+  barcodeField.addEventListener('input',checkBarcode);
+  document.getElementById('btnScanProduct').onclick=()=>openScanner(code=>{barcodeField.value=code;checkBarcode();});
+  checkBarcode();
   openModal('modalForm');
   setTimeout(()=>document.getElementById('f-name').focus(), 80);
 }
@@ -4507,14 +4525,14 @@ function initImport(){
 /* ================= СКАНЕР ШТРИХКОДА ================= */
 /* Продавцу не нужны никакие настройки: код можно ввести пистолетом (он сам нажмёт Enter),
    вручную с клавиатуры телефона или навести камеру. */
-function openScanner(){
-  closeModals();
+function openScanner(onCode){
+  if(typeof onCode!=='function')closeModals();
   const box = document.getElementById('posSearch');
   const useCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext);
   if(!useCam){
     /* камеры нет или страница открыта не по защищённому адресу — работаем полем поиска */
-    if(box){ box.value = ''; box.focus(); }
-    toast('Сканируйте пистолетом или введите код в поиск');
+    if(typeof onCode!=='function' && box){ box.value = ''; box.focus(); }
+    toast(typeof onCode==='function'?'Камера недоступна. Введите штрихкод вручную.':'Сканируйте пистолетом или введите код в поиск');
     return;
   }
   const ov = document.createElement('div');
@@ -4523,7 +4541,7 @@ function openScanner(){
     '<div class="scan-head"><b>Наведите камеру на штрихкод</b><button class="scan-x" aria-label="Закрыть">✕</button></div>' +
     '<video id="scanVideo" playsinline muted></video>' +
     '<div class="scan-tip">Держите код в рамке, 10–20 см от товара</div>' +
-    '<div class="scan-manual"><input id="scanManual" type="text" inputmode="numeric" placeholder="Или введите цифры вручную" autocomplete="off">' +
+    '<div class="scan-manual"><input id="scanManual" type="text" placeholder="Или введите код вручную" autocomplete="off">' +
     '<button id="scanManualGo">Найти</button></div>' +
     '</div>';
   document.body.appendChild(ov);
@@ -4540,31 +4558,37 @@ function openScanner(){
     const code = (document.getElementById('scanManual').value || '').trim();
     if(!code) return;
     stop();
+    if(typeof onCode==='function'){onCode(code);return;}
     const f = document.getElementById('posSearch');
-    if(f){ f.value = code; }
-    const ev = new KeyboardEvent('keydown', {key:'Enter', bubbles:true});
-    f.dispatchEvent(ev);
+    if(f){ f.value = code; f.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true})); }
   };
   ov.querySelector('#scanManualGo').onclick = manual;
   ov.querySelector('#scanManual').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); manual(); } });
 
   const video = ov.querySelector('#scanVideo');
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false}).then(s=>{
-    stream = s; video.srcObject = s; video.play();
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false}).then(async s=>{
+    stream = s; if(stopped){s.getTracks().forEach(t=>t.stop());return;} video.srcObject = s; video.play();
     /* Телефон без встроенного распознавания (или iPhone/Safari) —
        код всё равно можно набрать в поле ниже, камера остаётся как удобная лупа. */
     const Det = window.BarcodeDetector;
-    if(!Det) return;
-    const det = new Det({formats:['ean_13','ean_8','code_128','code_39','upc_a','upc_e','itf','codabar','qr_code']});
+    let det=null,reader=null,lastDecode=0;
+    try{if(Det)det=new Det();}catch(e){}
+    try{
+      if(!window.ZXing)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/zxing.min.js';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});
+      if(stopped)return;
+      const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.CODE_128]);
+      reader=new ZXing.BrowserMultiFormatReader(hints);
+    }catch(e){if(!det){ov.querySelector('.scan-tip').textContent='Распознавание недоступно. Введите код вручную.';return;}}
     const once = async ()=>{
       if(stopped) return;
       try{
-        const codes = await det.detect(video);
-        if(codes && codes.length && codes[0].rawValue){
-          const v = String(codes[0].rawValue).trim();
+        let v='';
+        if(det){try{const codes=await det.detect(video);if(codes?.length)v=String(codes[0].rawValue||'').trim();}catch(e){}}
+        if(!v && reader && video.readyState>=2 && performance.now()-lastDecode>=150){lastDecode=performance.now();try{v=String(reader.decode(video).getText()||'').trim();}catch(e){}}
+        if(v){
           stop();
-          const f = document.getElementById('posSearch');
-          if(f){ f.value = v; f.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true})); }
+          if(typeof onCode==='function')onCode(v);
+          else {const f = document.getElementById('posSearch');if(f){ f.value = v; f.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true})); }}
           return;
         }
       }catch(e){}
@@ -4572,7 +4596,7 @@ function openScanner(){
     };
     raf = requestAnimationFrame(once);
   }).catch(()=>{
-    ov.querySelector('.scan-tip').textContent = 'Камера не открылась. Разрешите доступ или введите код вручную.';
+    const tip=ov.querySelector('.scan-tip');if(tip)tip.textContent = 'Камера не открылась. Разрешите доступ или введите код вручную.';
   });
 }
 window.openScanner = openScanner;
@@ -4598,9 +4622,9 @@ function init(){
   let searchTimer;
   document.getElementById('posSearch').oninput = ()=>{clearTimeout(searchTimer);searchTimer=setTimeout(renderProductGrid,250);};
   document.getElementById('mobileProducts').onclick=()=>go(document.getElementById('view-products').classList.contains('active')?'pos':'products');
-  document.getElementById('debtNav').onclick=()=>{if(window.__gvOpenDebts)void window.__gvOpenDebts();else toast('Список долгов недоступен',true);};
+  document.getElementById('debtNav').onclick=()=>{document.getElementById('sidebar').classList.remove('open');if(window.__gvOpenDebts)void window.__gvOpenDebts();else toast('Список долгов недоступен',true);};
   document.getElementById('mobileDebt').onclick=()=>{if(window.__gvOpenDebts)void window.__gvOpenDebts();else toast('Список долгов недоступен',true);};
-  for(const id of ['cashNav','mobileCash'])document.getElementById(id).onclick=()=>{if(window.__gvOpenCash)void window.__gvOpenCash();else toast('Наличная касса недоступна',true);};
+  for(const id of ['cashNav','mobileCash'])document.getElementById(id).onclick=()=>{document.getElementById('sidebar').classList.remove('open');if(window.__gvOpenCash)void window.__gvOpenCash();else toast('Наличная касса недоступна',true);};
   document.getElementById('posSearch').onkeydown = e=>{
     if(e.key!=='Enter') return;
     clearTimeout(searchTimer);
@@ -4727,6 +4751,7 @@ function init(){
   document.getElementById('noteCancel').onclick = closeModals;
   document.getElementById('noteSave').onclick = saveNoteForm;
   document.querySelectorAll('#histTabs .chip').forEach(b=> b.onclick = ()=>{ histFilter = b.dataset.hist; renderHistory(); });
+  for(const id of ['histSearch','histCashier','histFrom','histTo'])document.getElementById(id).oninput=()=>renderHistory();
   document.getElementById('btnPrintReceipt').onclick = ()=> window.print();
 
   // forms
@@ -6296,6 +6321,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
   /* ---- настройки сервера (окно) ---- */
   function openSettings(){
+    if(CURRENT && !isAdmin()){toast(online?'Связь с сервером есть':'Нет связи с сервером',!online);return;}
     if(conf && token){
       const txt = 'Общая база: ' + conf.base + '\nРоль: ' + (role==='admin'?'Администратор':'Кассир') + '\n' + (online ? 'Связь есть' : 'Связи нет') + '\n\n';
       const a = prompt(txt + 'Отключиться от сервера? Напишите: отключить', '');

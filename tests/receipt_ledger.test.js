@@ -53,13 +53,20 @@ test('parked sale reserves once; payment and retry do not change stock',()=>{
  s=changeReceipt(s,pay,()=>{},actor).state;assert.equal(s.products[0].stock,8);assert.equal(s.sales[1].paid,true);
  assert.equal(changeReceipt(s,pay,()=>{},actor).duplicate,true);assert.equal(s.products[0].stock,8);
 });
-test('edit adjusts stock once and rejects unreconciled paid amount',()=>{
- const actor={id:'cashier',name:'Test',role:'admin'};let s=acceptReceipt(initial(),receipt(),()=>{},actor).state;
+test('editing a parked receipt adjusts stock once',()=>{
+ const actor={id:'cashier',name:'Test',role:'admin'};let s=acceptReceipt(initial(),{...receipt(),kind:'park'},()=>{},actor).state;
  const edit={operationId:crypto.randomUUID(),kind:'edit',saleId:'1001',revision:1,items:[{productId:'p',quantity:1,price:100}],discount:10,total:90};
  s=changeReceipt(s,edit,()=>{},actor).state;assert.equal(s.products[0].stock,9);assert.equal(s.sales[1].revision,2);
  assert.equal(changeReceipt(s,edit,()=>{},actor).duplicate,true);assert.equal(s.products[0].stock,9);
  const invalid={...edit,operationId:crypto.randomUUID(),revision:2,total:100,discount:0};
- assert.throws(()=>changeReceipt(s,invalid,()=>{},actor),/payment reconciliation/);assert.equal(s.products[0].stock,9);
+ assert.equal(changeReceipt(s,invalid,()=>{},actor).state.sales[1].total,100);assert.equal(s.products[0].stock,9);
+});
+test('paid receipt editing is denied to admin and cashier',()=>{
+ const admin={id:'admin',name:'Admin',role:'admin'},cashier={id:'cashier',role:'cashier'};
+ const state=acceptReceipt(initial(),{...receipt(),payments:{cash:90}},()=>true,cashier).state;
+ const op={operationId:crypto.randomUUID(),kind:'edit',saleId:'1001',revision:1,financialRevision:1,items:[{productId:'p',quantity:1,price:100}],discount:10,total:90};
+ assert.throws(()=>changeReceipt(state,op,()=>true,cashier),/forbidden/);
+ assert.throws(()=>changeReceipt(state,op,()=>true,admin),/paid receipt editing disabled/);
 });
 test('customer bonuses accrue once for a paid sale and once for deferred payment',()=>{
  const actor={id:'cashier',name:'Test',role:'cashier'},s=initial();s.customers=[{id:'c',visits:0,spent:0,bonus:0}];s.bonusPct=10;
