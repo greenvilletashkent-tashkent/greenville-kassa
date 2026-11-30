@@ -1835,8 +1835,9 @@ function findStaff(login){
   const raw = String(login||'').trim();
   let u = STAFF.find(x=> x.login.toLowerCase() === raw.toLowerCase());
   if(u) return u;
+  if(!/^[+\d\s()-]+$/.test(raw)) return null;
   const tel = toPhone(raw);
-  if(isPhone(tel)) return STAFF.find(x=> normPhone(x.login) === tel);
+  if(isPhone(tel)){const matches=STAFF.filter(x=>/^[+\d\s()-]+$/.test(String(x.login||'')) && toPhone(x.login)===tel);return matches.length===1?matches[0]:null;}
   return null;
 }
 
@@ -5024,7 +5025,7 @@ function watchPhone(input){
     /* вставка/правка мышью: берём последние 9 цифр */
     let d = v.replace(/\D/g,'');
     if(!d){ if(!always()){ renderPhone(input, ''); } return; }
-    if(d.length > 9 && d.slice(0,3) === '998') d = d.slice(3);
+    if(d.slice(0,3) === '998' && (d.length > 9 || (input.id === 'loginName' && /^\s*\+998(?:\s|$)/.test(v)))) d = d.slice(3);
     renderPhone(input, d.slice(-9));
   });
   input.getCanonicalPhone = ()=>{

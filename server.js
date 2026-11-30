@@ -211,8 +211,12 @@ function findStaff(login){
   const list = Array.isArray(AUTH.staff) ? AUTH.staff : [];
   let u = list.find(x=> String(x.login).toLowerCase() === raw.toLowerCase());
   if(u) return u;
+  if(!/^[+\d\s()-]+$/.test(raw))return null;
   const tel = toPhone(raw);
-  if(/^998[0-9]{9}$/.test(tel)) u = list.find(x=> normPhone(x.login) === tel);
+  if(/^998[0-9]{9}$/.test(tel)){
+    const matches=list.filter(x=>/^[+\d\s()-]+$/.test(String(x.login||'')) && toPhone(x.login)===tel);
+    u=matches.length===1?matches[0]:null;
+  }
   return u || null;
 }
 
