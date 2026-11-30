@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='gv-service-report-',ignore_cleanup_erro
         wait_for(lambda:dev.evaluate("typeof window.__gvExperimentalSync==='function' && CURRENT && CURRENT.role==='admin'"))
         for width,mobile in [(390,True),(1440,False)]:
             dev.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':844,'deviceScaleFactor':1,'mobile':mobile})
-            dev.evaluate("applyRole();go('reports')");wait_for(lambda:dev.evaluate("document.querySelector('#view-reports').classList.contains('active')"))
+            dev.evaluate("applyRole();go('reports')");wait_for(lambda:dev.evaluate("document.querySelector('#view-reports').classList.contains('active') && !document.querySelector('#reportContent').hidden"))
             dev.evaluate("""(()=>{const date=new Date().toISOString();DB.sales=[{id:'synthetic',date,paid:true,total:170,cost:null,profit:null,subtotal:200,discountTotal:30,cashier:'Test',items:[{id:'p',name:'Товар',qty:1,price:100,cost:40},{id:'svc',name:'Услуга',qty:1,price:100,isService:true}]}];reportPeriod='today';renderReports();})()""")
             assert dev.evaluate("[...document.querySelectorAll('#repStats .stat')].find(x=>x.textContent.includes('Валовая прибыль')).textContent.includes('130')")
             assert dev.evaluate("document.querySelector('#catReport').textContent.includes('маржа 100%')")

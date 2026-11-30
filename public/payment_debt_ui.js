@@ -42,7 +42,9 @@
     panel.insertBefore(historyButton,list);
     let debts=[];try{debts=await load();}catch(e){list.textContent='Нет связи. Повторите после восстановления интернета.';return;}
     function draw(){list.replaceChildren();const q=search.value.trim().toLowerCase();
-      for(const debt of debts.filter(d=>(showHistory || (d.status==='open' && d.debtOutstanding>0)) && (!q||((d.customer?.name||'')+' '+(d.customer?.phone||'')).toLowerCase().includes(q)))){
+      const visible=debts.filter(d=>(showHistory || (d.status==='open' && d.debtOutstanding>0)) && (!q||((d.customer?.name||'')+' '+(d.customer?.phone||'')).toLowerCase().includes(q)));
+      if(!visible.length){const empty=document.createElement('p');empty.textContent=q?'Ничего не найдено':showHistory?'История долгов пуста':'Активных долгов нет';list.appendChild(empty);}
+      for(const debt of visible){
         const card=document.createElement('article');card.style.cssText='padding:12px;border:1px solid #ddd;border-radius:8px;margin:10px 0';
         const text=document.createElement('p');text.textContent=(debt.customer?.name||'Покупатель')+' · '+(debt.customer?.phone||'')+' · '+String(debt.date||'')+' · Долг: '+debt.payments.debt+' · Погашено: '+(debt.status==='cancelled'?0:debt.payments.debt-debt.debtOutstanding)+' · Остаток: '+debt.debtOutstanding+' · '+(debt.status==='cancelled'?'Отменён':debt.debtOutstanding?'Открыт':'Погашен');card.appendChild(text);
         const hist=document.createElement('div');for(const p of debt.debtPayments||[]){const row=document.createElement('p'),reversed=(debt.debtCorrections||[]).some(c=>c.action==='reverse_repayment' && c.paymentId===p.operationId);row.textContent=p.at+' · '+(labels[p.method]||p.method)+' · '+p.amount+' · '+p.byId+(reversed?' · отменён':'');hist.appendChild(row);
@@ -61,7 +63,10 @@
           for(const key of ['cash','terminal','owner_card']){const o=document.createElement('option');o.value=key;o.textContent=labels[key];method.appendChild(o);}method.style.cssText='min-height:48px;font-size:16px;width:100%';
           sub.panel.append(amount,method,message);const confirm=button('Сохранить платёж',async()=>{
             const n=Number(amount.value);if(!Number.isSafeInteger(n)||n<=0||n>debt.debtOutstanding){message.textContent='Проверьте сумму платежа';return;}
-            confirm.disabled=true;try{const status=await pay(debt.id,method.value,n);sub.wrap.remove();if(status==='confirmed'){debts=await load();draw();}else list.textContent=status==='conflict'?'Долг изменился. Обновите данные и проверьте конфликт очереди.':'Платёж в очереди; обновите после подтверждения.';}catch(e){message.textContent='Не удалось сохранить платёж';confirm.disabled=false;}
+            confirm.disabled=true;try{const status=await pay(debt.id,method.value,n);sub.wrap.remove();if(status==='confirmed'){
+              debt.debtOutstanding-=n;if(debt.debtOutstanding===0)debt.status='closed';draw();
+              try{debts=await load();draw();}catch(e){const warning=document.createElement('p');warning.textContent='Платёж подтверждён. История обновится после восстановления связи.';list.appendChild(warning);}
+            }else list.textContent=status==='conflict'?'Долг изменился. Обновите данные и проверьте конфликт очереди.':'Платёж в очереди; обновите после подтверждения.';}catch(e){message.textContent='Не удалось сохранить платёж';confirm.disabled=false;}
           });sub.panel.append(confirm,button('Отмена',()=>sub.wrap.remove()));
         }));list.appendChild(card);
       }
