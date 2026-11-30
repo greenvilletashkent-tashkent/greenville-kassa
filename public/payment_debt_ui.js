@@ -37,9 +37,12 @@
   root.greenvilleDebtsDialog=async function(load,pay,correct,isAdmin){
     const {wrap,panel}=dialog('Долги'),search=document.createElement('input'),list=document.createElement('div');
     search.placeholder='Поиск по имени или телефону';search.style.cssText='min-height:48px;width:100%;box-sizing:border-box;font:16px system-ui';panel.appendChild(search);panel.appendChild(list);panel.appendChild(button('Закрыть',()=>wrap.remove()));
+    let showHistory=false;
+    const historyButton=button('История долгов',()=>{showHistory=!showHistory;historyButton.textContent=showHistory?'Активные долги':'История долгов';draw();});
+    panel.insertBefore(historyButton,list);
     let debts=[];try{debts=await load();}catch(e){list.textContent='Нет связи. Повторите после восстановления интернета.';return;}
     function draw(){list.replaceChildren();const q=search.value.trim().toLowerCase();
-      for(const debt of debts.filter(d=>!q||((d.customer?.name||'')+' '+(d.customer?.phone||'')).toLowerCase().includes(q))){
+      for(const debt of debts.filter(d=>(showHistory || (d.status==='open' && d.debtOutstanding>0)) && (!q||((d.customer?.name||'')+' '+(d.customer?.phone||'')).toLowerCase().includes(q)))){
         const card=document.createElement('article');card.style.cssText='padding:12px;border:1px solid #ddd;border-radius:8px;margin:10px 0';
         const text=document.createElement('p');text.textContent=(debt.customer?.name||'Покупатель')+' · '+(debt.customer?.phone||'')+' · '+String(debt.date||'')+' · Долг: '+debt.payments.debt+' · Погашено: '+(debt.status==='cancelled'?0:debt.payments.debt-debt.debtOutstanding)+' · Остаток: '+debt.debtOutstanding+' · '+(debt.status==='cancelled'?'Отменён':debt.debtOutstanding?'Открыт':'Погашен');card.appendChild(text);
         const hist=document.createElement('div');for(const p of debt.debtPayments||[]){const row=document.createElement('p'),reversed=(debt.debtCorrections||[]).some(c=>c.action==='reverse_repayment' && c.paymentId===p.operationId);row.textContent=p.at+' · '+(labels[p.method]||p.method)+' · '+p.amount+' · '+p.byId+(reversed?' · отменён':'');hist.appendChild(row);

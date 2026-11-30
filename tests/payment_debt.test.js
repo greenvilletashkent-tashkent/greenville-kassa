@@ -54,7 +54,8 @@ test('overpayment, conflicting replay and unauthorized repayment rejected',()=>{
  assert.throws(()=>repayDebt(s,{operationId:crypto.randomUUID(),saleId:id,method:'cash',amount:1},()=>true,{id:'x',role:'other'}),/forbidden/);
  const op={operationId:crypto.randomUUID(),saleId:id,method:'cash',amount:1},done=repayDebt(s,op,()=>true,actor).state;
  assert.throws(()=>repayDebt(done,{...op,amount:2},()=>true,actor),/conflict/);
- assert.throws(()=>changeReceipt(done,{operationId:crypto.randomUUID(),saleId:id,kind:'void',revision:1,financialRevision:2},()=>true,{id:'admin',role:'admin'}),/reconciliation/);
+ const cancelled=changeReceipt(done,{operationId:crypto.randomUUID(),saleId:id,kind:'void',revision:1,financialRevision:2},()=>true,{id:'admin',role:'admin'}).state;
+ assert.equal(cancelled.sales[0].debtOutstanding,0);assert.equal(cancelled.sales[0].debtPayments.length,1);
 });
 test('fully unpaid debt may be cancelled once by admin and restored; stock and debt remain consistent',()=>{
  const admin={id:'admin',role:'admin'},start=acceptReceipt(seed(),create({debt:300}),()=>true,actor).state,sale=start.sales[0];
@@ -67,12 +68,13 @@ test('fully unpaid debt may be cancelled once by admin and restored; stock and d
  const restore={operationId:crypto.randomUUID(),saleId:sale.id,kind:'restore',revision:2,financialRevision:2};const restored=changeReceipt(done,restore,()=>true,admin).state;
  assert.equal(restored.products[0].stock,9);assert.equal(restored.sales[0].debtOutstanding,300);assert.equal(restored.sales[0].financialEvents[1].debtDelta,300);
 });
-test('debt cancellation rejects stale financial state and partially paid sales',()=>{
+test('debt cancellation rejects stale financial state and preserves repayments',()=>{
  const admin={id:'admin',role:'admin'},start=acceptReceipt(seed(),create({debt:300}),()=>true,actor).state,id=start.sales[0].id;
  const paid=repayDebt(start,{operationId:crypto.randomUUID(),saleId:id,method:'cash',amount:10},()=>true,actor).state;
  const op={operationId:crypto.randomUUID(),saleId:id,kind:'void',revision:1,financialRevision:1};
  assert.throws(()=>changeReceipt(paid,op,()=>true,admin),/financial revision/);
- assert.throws(()=>changeReceipt(paid,{...op,financialRevision:2},()=>true,admin),/reconciliation/);
+ const cancelled=changeReceipt(paid,{...op,financialRevision:2},()=>true,admin).state;
+ assert.equal(cancelled.products[0].stock,10);assert.equal(cancelled.sales[0].debtOutstanding,0);assert.equal(cancelled.sales[0].financialEvents[0].debtDelta,-290);assert.equal(cancelled.sales[0].debtPayments[0].amount,10);
  assert.equal(paid.products[0].stock,9);assert.equal(paid.sales[0].debtOutstanding,290);
 });
 test('storage failure does not mutate sale, debt, stock or operation ledger',()=>{

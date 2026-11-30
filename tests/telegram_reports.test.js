@@ -18,5 +18,5 @@ test('update remembers selection and repeat update is idempotent',()=>{
  assert.match(s.telegramOutbox[1].text,/Вчера/);assert.equal(handleUpdate(s,update(11,123,'private','Обновить'),allowed,now,enqueue),false);
 });
 test('period reports use the same cash payment and revenue aggregation as the app',()=>{
- const text=report(state(),'Сегодня',now);assert.match(text,/Выручка: 300 сум/);assert.match(text,/Наличные поступления: 100 сум/);assert.match(text,/Карта руководителя: 50 сум/);
+ const text=report(state(),'Сегодня',now);assert.match(text,/Выручка: 300 сум/);assert.match(text,/Оплата наличными по действующим чекам: 100 сум/);assert.match(text,/Карта руководителя: 50 сум/);
 });

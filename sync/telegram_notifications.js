@@ -1,6 +1,6 @@
 'use strict';
 // No credentials are stored in notification records.
-const {summarize,revenueEvents,refundTotals,expenseEvents,dayKey}=require('../public/payment_reporting');
+const {activePayments,activeRevenueEvents,refundTotals,expenseEvents,dayKey}=require('../public/payment_reporting');
 const {cashRegister}=require('./cash_register');
 const money=n=>Number.isSafeInteger(n)?String(n)+' сум':'Неизвестно';
 const date=at=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Tashkent',dateStyle:'short',timeStyle:'medium'}).format(new Date(at));
@@ -9,7 +9,7 @@ function paymentLines(s){
  if(s.payments)return Object.entries(methods).filter(([k])=>s.payments[k]>0).map(([k,v])=>v+': '+money(s.payments[k]));
  return ['Оплата: '+String(s.pay||'не указана')];
 }
-function reliableProfit(s){return Number.isSafeInteger(s.profit) && Array.isArray(s.items) && s.items.length>0 && s.items.every(i=>!i.isService && Number.isSafeInteger(i.cost) && i.cost>0);}
+function reliableProfit(s){return Number.isSafeInteger(s.profit) && Array.isArray(s.items) && s.items.length>0 && s.items.every(i=>i.isService===true || (Number.isSafeInteger(i.cost) && i.cost>0));}
 function buildEvent(kind,op,state,actor){
  const sale=state.sales?.find(s=>String(s.id)===String(state.operations?.[op.operationId]?.saleId));
  if(kind==='sale'){
@@ -54,7 +54,7 @@ function resolveUncertain(state,id,decision,actor,decisionId){
 }
 function daily(state,day){
  const cutoff=Date.parse(day+'T16:00:00.000Z');if(!Number.isFinite(cutoff))throw Error('invalid report day');
- const include=v=>dayKey(v)===day && Date.parse(v)<=cutoff,events=revenueEvents(state.sales||[]).events.filter(e=>include(e.date)),sums=summarize(state.sales||[],include),refunds=refundTotals(state.sales||[],include),expenses=expenseEvents(state.expenses||[]).filter(e=>include(e.at));
+ const include=v=>dayKey(v)===day && Date.parse(v)<=cutoff,events=activeRevenueEvents(state.sales||[]).events.filter(e=>include(e.date)),sums=activePayments(state.sales||[],include),refunds=refundTotals(state.sales||[],include),expenses=expenseEvents(state.expenses||[]).filter(e=>include(e.at));
  const revenue=events.reduce((n,e)=>n+(e.total||0),0),count=events.reduce((n,e)=>n+(e.eventSign||1),0);
  // Old edits do not carry enough snapshots to recover their original cost.
  const historicalEditUnknown=(state.sales||[]).some(s=>include(s.date) && Number.isFinite(Date.parse(s.updatedAt)) && Date.parse(s.updatedAt)>cutoff);
@@ -70,7 +70,7 @@ function daily(state,day){
   for(const event of s.financialEvents||[])if(Date.parse(event.at)<=cutoff)value+=event.debtDelta||0;
   if(!Number.isSafeInteger(value)||value<0)debtUnknown=true;else debt+=value;
  }
- const newDebt=(state.sales||[]).filter(s=>s.paid!==false && include(s.date)).reduce((n,s)=>{const first=(s.debtCorrections||[]).find(c=>c.action==='correct_initial');return n+(first?first.before.payments.debt:(s.payments?.debt||0));},0);
+ const newDebt=(state.sales||[]).filter(s=>!s.deleted && s.paid!==false && include(s.date)).reduce((n,s)=>{const first=(s.debtCorrections||[]).find(c=>c.action==='correct_initial');return n+(first?first.before.payments.debt:(s.payments?.debt||0));},0);
  let cash='Неизвестен',cashStart='Неизвестен',cashIn='Неизвестны',cashExpenses='Неизвестны',cashOther='Неизвестны';try{const m=cashRegister(state).movements,start=Date.parse(day+'T00:00:00+05:00'),opened=Date.parse(state.cashRegister.openedAt);if(opened<=cutoff){cash=money(m.filter(x=>Date.parse(x.at)<=cutoff).reduce((n,x)=>n+x.amount,0));if(opened<=start)cashStart=money(m.filter(x=>Date.parse(x.at)<start || (x.kind==='opening'&&Date.parse(x.at)===start)).reduce((n,x)=>n+x.amount,0));const dayMoves=m.filter(x=>Date.parse(x.at)>=start&&Date.parse(x.at)<=cutoff);cashIn=money(dayMoves.filter(x=>x.kind==='sale'||x.kind==='debt_payment').reduce((n,x)=>n+x.amount,0));cashExpenses=money(-dayMoves.filter(x=>x.kind.startsWith('expense_')).reduce((n,x)=>n+x.amount,0));cashOther=money(dayMoves.filter(x=>x.kind==='refund'||x.kind==='correction'||(x.kind==='opening'&&opened>start)).reduce((n,x)=>n+x.amount,0));}}catch(_){}
  const lines=['Итог за '+day+' на 21:00 (Ташкент)','Выручка: '+money(revenue),'Количество продаж с учётом отмен: '+count,'Себестоимость: '+money(cost),'Валовая прибыль: '+money(profit),'Наличные поступления: '+money(sums.cash),'Терминал: '+money(sums.terminal),'Карта руководителя: '+money(sums.owner_card),'Новые долги: '+money(newDebt),'Погашения долгов (в составе поступлений): '+money(sums.repayments),'Возвраты: '+money(refunds.cash+refunds.terminal+refunds.owner_card),'Расходы: '+money(expenses.reduce((n,e)=>n+e.amount,0)),...expenses.map(e=>e.purpose+': '+money(e.amount)),'Наличные на начало дня: '+cashStart,'Наличные от продаж и погашений: '+cashIn,'Расходы из наличной кассы: '+cashExpenses,'Прочие движения наличных: '+cashOther,'Остаток наличных на 21:00: '+cash,'Задолженность на 21:00: '+(debtUnknown?'Неизвестна':money(debt))];
  return {id:'daily:'+day,text:lines.join('\n')};

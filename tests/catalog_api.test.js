@@ -17,5 +17,11 @@ test('existing duplicate SKU remains editable; stale update and duplicate create
   const duplicate=await call('/api/product/save','POST',{expected:null,product:{...p,id:'c'}},token);assert.equal(duplicate.status,409);
   const legacy=await call('/api/edit','POST',{meta:{products:[{...p,stock:999}]}},token);assert.equal(legacy.status,200);
   const db=await call('/api/data','GET',undefined,token);assert.equal(db.body.db.products.find(x=>x.id==='a').stock,8);assert.deepEqual(db.body.db.products.find(x=>x.id==='b'),q);
+  const staff=(await call('/api/staff','GET',undefined,token)).body.staff;
+  function hashPass(value){let h1=0x811c9dc5,h2=0x01000193;for(const c of 'gv:'+value){h1^=c.charCodeAt(0);h1=(h1*16777619)>>>0;h2=((h2+c.charCodeAt(0))*31+(h1>>>8))>>>0}return h1.toString(36)+h2.toString(36)}
+  staff.push({id:'employee',login:'employee',name:'Employee',role:'cashier',active:true,pass:hashPass('synthetic-only')});
+  assert.equal((await call('/api/staff','PUT',{staff},token)).status,200);
+  const employee=(await call('/api/login','POST',{login:'employee',pass:'synthetic-only'})).body.token;assert.ok(employee);
+  for(const [route,method,body] of [['/api/data','GET'],['/api/catalog','GET'],['/api/find?code=DUP','GET'],['/api/backup','GET'],['/api/edit','POST',{meta:{products:[]}}],['/api/product/save','POST',{product:p}],['/api/product/delete','POST',{expected:p}]])assert.equal((await call(route,method,body,employee)).status,403,route);
  }finally{proc.kill();await new Promise(r=>proc.once('exit',r));fs.rmSync(dir,{recursive:true,force:true});}
 });

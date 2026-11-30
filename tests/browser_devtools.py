@@ -70,7 +70,7 @@ class DevTools:
                 reply = json.loads(message)
                 message = b''
                 if reply.get('id') == self.sequence:
-                    assert 'error' not in reply
+                    assert 'error' not in reply, reply
                     return reply.get('result', {})
 
     def evaluate(self, code):

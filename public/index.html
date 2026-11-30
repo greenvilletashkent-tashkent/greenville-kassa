@@ -824,7 +824,7 @@ input,select{font:inherit;color:inherit}
 .m-thumb{width:38px;height:38px;flex:0 0 38px;border-radius:9px;overflow:hidden;background:#eef4f0;display:flex;align-items:center;justify-content:center;font-size:20px}
 .m-thumb img{width:100%;height:100%;object-fit:cover}
 .m-mid{flex:1;min-width:0}
-.m-name{font-size:13.5px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.m-name{font-size:13.5px;font-weight:700;line-height:1.25;white-space:normal;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--ink)}
 .m-sub{font-size:11px;color:var(--ink2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m-right{flex:0 0 auto;text-align:right}
 .m-price{font-size:13px;font-weight:800;color:var(--g700,#1d6b43);display:block}
@@ -832,6 +832,19 @@ input,select{font:inherit;color:inherit}
 .m-stock.zero{color:var(--red,#c0392b)}
 .m-hint{font-size:11.5px;color:var(--ink2);padding:2px 2px 6px}
 .m-hint b{color:var(--ink)}
+@media(max-width:980px){
+  body.gv-phone #invTable,body.gv-phone #invTable tbody{display:block;width:100%}
+  body.gv-phone #invTable thead{display:none}
+  body.gv-phone #invTable tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;border-bottom:1px solid var(--line);padding:10px 0;align-items:center}
+  body.gv-phone #invTable td{display:none;padding:0;border:0;min-width:0}
+  body.gv-phone #invTable td:nth-child(1),body.gv-phone #invTable td:nth-child(3),body.gv-phone[data-role="admin"] #invTable td:nth-child(5),body.gv-phone[data-role="cashier"] #invTable td:nth-child(4){display:block}
+  body.gv-phone #invTable td:nth-child(3)::before{content:'Цена';display:block;font-size:10px;color:var(--ink2)}
+  body.gv-phone[data-role="admin"] #invTable td:nth-child(5)::before,body.gv-phone[data-role="cashier"] #invTable td:nth-child(4)::before{content:'Остаток';display:block;font-size:10px;color:var(--ink2)}
+  body.gv-phone[data-role="admin"] #invTable td:nth-child(4),body.gv-phone[data-role="admin"] #invTable td:nth-child(7){display:block;grid-column:span 3;text-align:right}
+  body.gv-phone[data-role="admin"] #invTable td:nth-child(4)::before{content:'Себестоимость: ';font-size:10px}
+  body.gv-phone #invTable .td-name{overflow-wrap:anywhere}
+  body.gv-phone #invTable td[colspan]{display:block;grid-column:1/-1}
+}
 
 /* --- индикатор общей базы в шапке --- */
 .cloud-chip{
@@ -856,7 +869,7 @@ input,select{font:inherit;color:inherit}
   .btn-service span{display:none}
   /* категории на телефоне сворачиваем: они занимали пол экрана */
   body.gv-phone .chips{display:none}
-  body.gv-cashier .view:not(#view-pos){display:none!important}
+  body.gv-cashier .view:not(#view-pos):not(#view-products){display:none!important}
   body.gv-cashier .sidebar{display:none!important}
   body.gv-cashier .menu-btn{display:none!important}
   body.gv-cashier .tb-right .user{display:none}
@@ -1122,7 +1135,6 @@ input,select{font:inherit;color:inherit}
     </button>
     <button class="nav-item" id="debtNav" type="button">Долги</button>
     <button class="nav-item" id="cashNav" type="button">Наличная касса</button>
-    <button class="nav-item admin-only" id="telegramReviewNav" type="button">Проверка Telegram</button>
     <div class="nav-label mt">Управление</div>
     <button class="nav-item" data-view="shifts">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
@@ -1157,9 +1169,9 @@ input,select{font:inherit;color:inherit}
   </button>
   <div class="tb-title"><h1 id="pageTitle">Касса</h1></div>
   <button id="mobileReports" class="admin-only" hidden>Отчёты</button>
+  <button id="mobileProducts" type="button" style="min-height:48px;padding:0 10px">Товары</button>
   <button id="mobileDebt" type="button" style="min-height:48px;padding:0 10px;color:#155b38;font-weight:700">Долги</button>
   <button id="mobileCash" type="button" style="min-height:48px;padding:0 10px;color:#155b38;font-weight:700">Касса</button>
-  <button id="mobileTelegramReview" class="admin-only" type="button" style="min-height:48px;padding:0 10px">Telegram</button>
   <div class="tb-right">
     <div class="clock" id="clock">--:--</div>
     <button class="user" id="btnUser" title="Аккаунт">
@@ -1249,7 +1261,7 @@ input,select{font:inherit;color:inherit}
   <section class="view" id="view-products">
     <div class="view-head">
       <div><p class="eyebrow">Каталог</p><h2>Товары и склад</h2><p class="sub">Остатки обновляются после каждой продажи и прихода.</p></div>
-      <div class="head-actions">
+      <div class="head-actions admin-only">
         <button class="btn-secondary" id="btnImport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>Загрузить файл</button>
         <button class="btn-secondary" id="btnReceive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Приход</button>
         <button class="btn-primary" id="btnAddProduct"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Новый товар</button>
@@ -1263,15 +1275,16 @@ input,select{font:inherit;color:inherit}
           <button class="chip active" data-filter="all">Все</button>
           <button class="chip" data-filter="low">Мало</button>
           <button class="chip" data-filter="out">Нет и минус</button>
-          <button class="chip" data-filter="missing-cost">Без себестоимости</button>
+          <button class="chip admin-only" data-filter="missing-cost">Без себестоимости</button>
         </div>
       </div>
       <div class="tbl-scroll">
         <table class="tbl" id="invTable">
-          <thead><tr><th>Товар</th><th>Категория</th><th class="r">Цена</th><th class="r">Себест.</th><th class="r">Остаток</th><th>Статус</th><th></th></tr></thead>
+          <thead><tr><th>Товар</th><th>Категория</th><th class="r">Цена</th><th class="r admin-only">Себест.</th><th class="r">Остаток</th><th>Статус</th><th class="admin-only"></th></tr></thead>
           <tbody id="invBody"></tbody>
         </table>
       </div>
+      <div id="invPager" style="display:flex;align-items:center;justify-content:center;gap:12px;padding:12px" hidden><button type="button" class="btn-secondary" id="invPrev">Назад</button><span id="invPageLabel"></span><button type="button" class="btn-secondary" id="invNext">Далее</button></div>
     </div>
   </section>
 
@@ -1308,7 +1321,7 @@ input,select{font:inherit;color:inherit}
     </div>
     <div class="grid-2">
       <div class="panel">
-        <div class="panel-head"><div><h3>Услуги</h3><p>Выручка; себестоимость услуги не задана</p></div><span class="pill-badge" id="svcTotal">0 сум</span></div>
+        <div class="panel-head"><div><h3>Услуги</h3><p>Стоимость до общей скидки; себестоимость равна нулю</p></div><span class="pill-badge" id="svcTotal">0 сум</span></div>
         <div class="rank-list" id="svcReport"></div>
       </div>
       <div class="panel">
@@ -1836,9 +1849,12 @@ function restoreSession(){
   CURRENT = u; return true;
 }
 function logout(){
+  window.__gvDraftCapture=null;window.__gvDraftSync=null;window.__gvDraftRecover=null;window.__gvLoadHistory=null;
+  const posView=document.getElementById('view-pos');if(posView){posView.classList.remove('gv-draft-pending');posView.style.pointerEvents='';}
   if(typeof window.cloudLogout==='function')window.cloudLogout();
   window.__gvExperimentalCheckout=null;window.__gvExperimentalSync=null;window.__gvChangeReceipt=null;window.__gvReceiveStock=null;window.__gvSaveProduct=null;window.__gvParkSale=null;window.__gvEditReceipt=null;window.__gvNoteReceipt=null;window.__gvAddCustomer=null;window.__gvArchiveProduct=null;window.__gvImportProducts=null;
   CURRENT = null;
+  try{localStorage.removeItem('greenville_pos_v1');sessionStorage.removeItem('gv_backup_v1');}catch(e){}
   try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
   closeModals();
   cart = []; cartCustomer = null; cartDiscount = 0; cartDiscountSum = 0; cartOrder = null; cartNote = null;
@@ -1953,6 +1969,7 @@ let payMethod = 'cash';
 let splitCash = 0, splitCard = 0;      // суммы при смешанной оплате
 let activeCat = 'Все';
 let invFilter = 'all';
+let invPage=0,invPageQuery='';
 let reportPeriod = 'today';
 let histFilter = 'all';
 let openSaleId = null;      // чек, открытый на экране
@@ -1962,8 +1979,13 @@ let newSaleSeq = 0;         // номер чеков из текущей сес�
 
 /* ---------------- NAV ---------------- */
 const VIEW_TITLES = {pos:'Касса',products:'Товары и склад',reports:'Отчёты',customers:'Клиенты',shifts:'Смены',staff:'Сотрудники',history:'История продаж',settings:'Настройки'};
-function go(view){
+let navigationGeneration=0;
+function go(view,historyReady=false){
   if(!can(view)){ toast('Доступ только у администратора', true); return; }
+  const generation=++navigationGeneration;
+  if(!historyReady && window.__gvLoadHistory && ['history','reports','shifts','staff'].includes(view)){
+    return window.__gvLoadHistory(view).then(ok=>{if(generation!==navigationGeneration)return;if(ok)go(view,true);else toast('Не удалось загрузить историю. Проверьте связь.',true);}).catch(()=>toast('Не удалось загрузить историю. Проверьте связь.',true));
+  }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.getElementById('view-'+view)?.classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.view===view));
@@ -1972,6 +1994,8 @@ function go(view){
   if(mobileReports)mobileReports.textContent=view==='reports'?'Касса':'Отчёты';
   document.getElementById('main').scrollTop = 0;
   document.getElementById('sidebar').classList.remove('open');
+  const mobileProducts=document.getElementById('mobileProducts');
+  if(mobileProducts)mobileProducts.textContent=view==='products'?'Касса':'Товары';
   if(view==='products') renderInventory();
   if(view==='reports') renderReports();
   if(view==='customers') renderCustomers();
@@ -2190,6 +2214,7 @@ function bindServiceInput(inp){
     const digits = e.target.value.replace(/\D/g,'');
     const line = cart.find(c=>c.id===id);
     if(line){ line.price = Number(digits||0); keepDiscount(); }
+    if(window.__gvDraftCapture)window.__gvDraftCapture();
     // перерисовка всей корзины съедает фокус — обновляем только нужные места
     softUpdateCart(id);
   });
@@ -2236,6 +2261,7 @@ function focusServiceInput(id){
 }
 
 function renderCart(){
+  if(window.__gvDraftCapture)window.__gvDraftCapture();
   const t = cartTotals();
   const box = document.getElementById('cartItems');
   document.getElementById('cartCount').textContent = t.count;
@@ -2996,30 +3022,37 @@ function renderInventoryStats(){
 }
 
 function renderInventory(){
-  renderInventoryStats();
+  if(isAdmin())renderInventoryStats();else document.getElementById('invStats').innerHTML='';
   const q = (document.getElementById('invSearch')?.value || '').trim().toLowerCase();
   let list = DB.products.filter(p=>!p.deleted);
   if(invFilter==='low') list = list.filter(p=>p.stock>0 && p.stock<=5);
   if(invFilter==='out') list = list.filter(p=>p.stock<=0);
   if(invFilter==='missing-cost') list = list.filter(p=>p.cost===0 || !window.greenvillePaymentReporting.knownCost(p.cost));
-  if(q) list = list.filter(p=> p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
+  if(q) list = list.filter(p=> String(p.name||'').toLowerCase().includes(q) || String(p.sku||'').toLowerCase().includes(q) || String(p.barcode||'').toLowerCase().includes(q));
+  const pageKey=q+'\n'+invFilter;if(pageKey!==invPageQuery){invPageQuery=pageKey;invPage=0;}
+  const pages=Math.max(1,Math.ceil(list.length/100));invPage=Math.min(invPage,pages-1);
+  const pager=document.getElementById('invPager');pager.hidden=pages<=1;pager.style.display=pages>1?'flex':'none';
+  document.getElementById('invPageLabel').textContent=(invPage+1)+' / '+pages;
+  document.getElementById('invPrev').disabled=invPage===0;document.getElementById('invNext').disabled=invPage>=pages-1;
+  document.getElementById('invPrev').onclick=()=>{invPage--;renderInventory();};document.getElementById('invNext').onclick=()=>{invPage++;renderInventory();};
+  list=list.slice(invPage*100,invPage*100+100);
 
   document.getElementById('invBody').innerHTML = list.map(p=>{
     const st = p.stock<0 ? ['out', 'Минус ' + p.stock] : p.stock===0 ? ['out','Нет'] : p.stock<=5 ? ['low','Мало'] : ['ok','В наличии'];
     const costKnown=window.greenvillePaymentReporting.knownCost(p.cost);
     const margin = costKnown && p.price ? Math.round((p.price-p.cost)/p.price*100)+'%' : 'неизвестна';
     return `<tr>
-      <td><div class="td-prod"><div class="td-img">${imgTag(p)}</div><div><div class="td-name">${p.name}</div><div class="td-sku">${p.sku} · штрихкод: ${esc(p.barcode||'не указан')} · маржа ${margin}</div></div></div></td>
-      <td>${p.cat}</td>
+      <td><div class="td-prod"><div class="td-img">${imgTag(p)}</div><div><div class="td-name">${esc(p.name)}</div><div class="td-sku">${esc(p.sku||'')} · штрихкод: ${esc(p.barcode||'не указан')}${isAdmin()?' · маржа '+margin:''}</div></div></div></td>
+      <td>${esc(p.cat||'')}</td>
       <td class="num">${fmt(p.price)}</td>
-      <td class="num" style="color:#8b9b92">${costKnown?fmt(p.cost):'Не указана'}</td>
+      ${isAdmin()?`<td class="num" style="color:#8b9b92">${costKnown?fmt(p.cost):'Не указана'}</td>`:''}
       <td class="num">${p.stock}</td>
       <td><span class="pill ${st[0]}">${st[1]}</span></td>
-      <td><div class="row-actions">
+      ${isAdmin()?`<td><div class="row-actions">
         <button data-receive="${p.id}" title="Приход"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
         <button data-edit="${p.id}" title="Изменить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
         <button class="del" data-del="${p.id}" title="Удалить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
-      </div></td>
+      </div></td>`:''}
     </tr>`;
   }).join('') || (DB.products.length === 0
     ? `<tr><td colspan="7" style="text-align:center;padding:40px 20px">
@@ -3035,6 +3068,7 @@ function renderInventory(){
       </td></tr>`
     : `<tr><td colspan="7" style="text-align:center;padding:34px;color:#8b9b92">Ничего не найдено</td></tr>`);
 
+  if(!isAdmin())document.querySelectorAll('#invBody .es-btns').forEach(el=>el.remove());
   const esImp = document.getElementById('esImport');
   if(esImp) esImp.onclick = openImport;
   const esAdd = document.getElementById('esAdd');
@@ -3065,7 +3099,7 @@ function reportDayKey(value){
   return window.greenvillePaymentReporting.dayKey(value);
 }
 function periodSales(period){
-  const paid=window.greenvillePaymentReporting.revenueEvents(DB.sales).events;
+  const paid=window.greenvillePaymentReporting.activeRevenueEvents(DB.sales).events;
   const from=document.getElementById('reportFrom').value,to=document.getElementById('reportTo').value,now=new Date();
   return paid.filter(s=>window.greenvillePaymentReporting.inPeriod(s.date,period,now,from,to));
 }
@@ -3080,7 +3114,7 @@ function renderReports(){
   const reportCount=sales.reduce((n,s)=>n+(s.eventSign||1),0);
   const revenue = sales.reduce((s,x)=>s+x.total,0);
   const unknownCost=sales.some(x=>x.cost==null || (x.items||[]).some(i=>!i.isService && i.cost==null));
-  const unknownProfit=unknownCost || sales.some(x=>x.profit==null || (x.items||[]).some(i=>i.isService));
+  const unknownProfit=unknownCost || sales.some(x=>x.profit==null);
   const profit = unknownProfit ? null : sales.reduce((s,x)=>s+x.profit,0);
   const avg = reportCount>0 ? revenue/reportCount : 0;
   const items = sales.reduce((s,x)=> s + x.items.reduce((a,i)=>a+(i.isService?0:i.qty),0), 0);
@@ -3110,7 +3144,7 @@ function renderReports(){
     const now = new Date();
     const to = new Date(now); to.setDate(to.getDate()-days); to.setHours(23,59,59,999);
     const from = new Date(to); from.setDate(from.getDate()-(days-1)); from.setHours(0,0,0,0);
-    const prev = window.greenvillePaymentReporting.revenueEvents(DB.sales).events.filter(s=>{ const d=new Date(s.date); return d>=from && d<=to; });
+    const prev = window.greenvillePaymentReporting.activeRevenueEvents(DB.sales).events.filter(s=>{ const d=new Date(s.date); return d>=from && d<=to; });
     prevRevenue = prev.reduce((s,x)=>s+x.total,0);
     prevAvg = prev.length ? prevRevenue/prev.length : 0;
   }
@@ -3119,17 +3153,17 @@ function renderReports(){
 
   document.getElementById('repStats').innerHTML = `
     <div class="stat"><div class="stat-label">Выручка от продаж (включая долг)</div><div class="stat-value">${fmtShort(revenue)}<small> сум</small></div><div class="stat-sub ${diff>=0?'up':'down'}">${diff>=0?'▲':'▼'} ${Math.abs(diff)}% к прошлому</div></div>
-    <div class="stat blue"><div class="stat-label">Чеков с учётом отмен</div><div class="stat-value">${reportCount}</div><div class="stat-sub">${items} товаров продано</div></div>
+    <div class="stat blue"><div class="stat-label">Чеков</div><div class="stat-value">${reportCount}</div><div class="stat-sub">${items} товаров продано</div></div>
     <div class="stat"><div class="stat-label">Средний чек</div><div class="stat-value">${fmtShort(avg)}<small> сум</small></div><div class="stat-sub ${avgDiff>=0?'up':'down'}">${avgDiff>=0?'▲':'▼'} ${Math.abs(avgDiff)}% к прошлому</div></div>
     <div class="stat"><div class="stat-label">Себестоимость товаров</div><div class="stat-value">${cost===null?'Неизвестна':fmtShort(cost)+'<small> сум</small>'}</div></div>
     <div class="stat"><div class="stat-label">Валовая прибыль</div><div class="stat-value">${profit===null?'Неизвестна':fmtShort(profit)+'<small> сум</small>'}</div><div class="stat-sub">${profit===null?'Не вся себестоимость известна':'маржа '+margin+'%'}</div>${profit===null?'<button class="btn-secondary" id="findMissingCosts">Найти товары без себестоимости</button>':''}</div>
-    <div class="stat"><div class="stat-label">Услуги</div><div class="stat-value">${fmtShort(svcRevenue)}<small> сум</small></div><div class="stat-sub">${svcCnt} ${plural(svcCnt,'позиция','позиции','позиций')} · себестоимость не задана</div></div>
+    <div class="stat"><div class="stat-label">Услуги</div><div class="stat-value">${fmtShort(svcRevenue)}<small> сум</small></div><div class="stat-sub">${svcCnt} ${plural(svcCnt,'позиция','позиции','позиций')} · себестоимость 0</div></div>
     <div class="stat warn"><div class="stat-label">Скидки</div><div class="stat-value">${fmtShort(discTotal)}<small> сум</small></div><div class="stat-sub">${discCnt} ${plural(discCnt,'чек','чека','чеков')} со скидкой</div></div>
   `;
   const missingPanel=document.getElementById('missingCostReport');
   const showMissing=()=>{
     const rows=window.greenvillePaymentReporting.missingCostProducts(sales,DB.products);
-    missingPanel.innerHTML='<div class="panel-head"><div><h3>Проданные товары без себестоимости</h3><p>Себестоимость проверяется по чеку на момент продажи. Общая скидка распределена пропорционально стоимости всех позиций чека. Отмены учитываются в дату события; сведения о старых отменах могут отсутствовать. Услуги показаны отдельно в отчёте.</p><p>Изменение товара не изменяет себестоимость в ранее проведённых чеках.</p></div></div><div class="tbl-scroll"><table class="tbl"><thead><tr><th>Товар / текущий SKU</th><th>Количество</th><th>Выручка после скидки</th><th>Себестоимость в чеке</th><th></th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(row.name)+'<br>'+esc(row.sku||'SKU не указан')+'</td><td>'+fmt(row.quantity)+'</td><td>'+(row.revenue===null?'Неизвестна':fmt(row.revenue)+' сум')+'</td><td>Не указана</td><td>'+(row.editable?'<button class="btn-secondary" data-missing-edit="'+esc(row.id)+'">Изменить товар</button>':'Товар недоступен')+'</td></tr>').join('')+'</tbody></table></div>'+(rows.length?'':'<p>Таких товаров за выбранный период не найдено. Причиной неизвестной прибыли также могут быть услуги или неполные данные чека.</p>');
+    missingPanel.innerHTML='<div class="panel-head"><div><h3>Проданные товары без себестоимости</h3><p>Себестоимость проверяется по чеку на момент продажи. Общая скидка распределена пропорционально стоимости всех позиций чека. Отмены учитываются в дату события; сведения о старых отменах могут отсутствовать. Услуги показаны отдельно в отчёте.</p><p>Изменение товара не изменяет себестоимость в ранее проведённых чеках.</p></div></div><div class="tbl-scroll"><table class="tbl"><thead><tr><th>Товар / текущий SKU</th><th>Количество</th><th>Выручка после скидки</th><th>Себестоимость в чеке</th><th></th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(row.name)+'<br>'+esc(row.sku||'SKU не указан')+'</td><td>'+fmt(row.quantity)+'</td><td>'+(row.revenue===null?'Неизвестна':fmt(row.revenue)+' сум')+'</td><td>Не указана</td><td>'+(row.editable?'<button class="btn-secondary" data-missing-edit="'+esc(row.id)+'">Изменить товар</button>':'Товар недоступен')+'</td></tr>').join('')+'</tbody></table></div>'+(rows.length?'':'<p>Таких товаров за выбранный период не найдено. Причиной неизвестной прибыли также могут быть неполные данные чека.</p>');
     missingPanel.hidden=false;missingPanel.querySelectorAll('[data-missing-edit]').forEach(button=>button.onclick=()=>openProductForm(button.dataset.missingEdit));
   };
   document.getElementById('findMissingCosts')?.addEventListener('click',showMissing);
@@ -3165,11 +3199,11 @@ function renderReports(){
 
   // способы оплаты: при смешанной оплате сумма делится между наличными и картой
   const inPeriod=value=>window.greenvillePaymentReporting.inPeriod(value,reportPeriod,new Date(),document.getElementById('reportFrom').value,document.getElementById('reportTo').value);
-  const payAgg=window.greenvillePaymentReporting.summarize(DB.sales,inPeriod);
+  const payAgg=window.greenvillePaymentReporting.activePayments(DB.sales,inPeriod);
   const labelsPay={cash:'Наличные',terminal:'Банковский терминал',owner_card:'Карта руководителя',debt:'Продажи в долг',repayments:'Погашения долга (в составе поступлений)',unknown:'Неизвестный способ'};
   document.getElementById('payBreakdown').innerHTML=Object.entries(payAgg).map(([k,v])=>`<div class="pb-item"><div class="pb-top"><span>${labelsPay[k]}</span><span>${fmt(v)} сум</span></div></div>`).join('');
   const refunds=window.greenvillePaymentReporting.refundTotals(DB.sales,inPeriod);
-  document.getElementById('payBreakdown').insertAdjacentHTML('beforeend',Object.entries(refunds).map(([k,v])=>`<div class="pb-item"><div class="pb-top"><span>Возвраты: ${labelsPay[k]}</span><span>${fmt(v)} сум</span></div></div>`).join('')+`<div class="pb-item">Текущий остаток задолженности: ${fmt(DB.sales.reduce((n,s)=>n+(Number(s.debtOutstanding)||0),0))} сум</div>`);
+  document.getElementById('payBreakdown').insertAdjacentHTML('beforeend',Object.entries(refunds).map(([k,v])=>`<div class="pb-item"><div class="pb-top"><span>Возвраты: ${labelsPay[k]}</span><span>${fmt(v)} сум</span></div></div>`).join('')+`<div class="pb-item">Текущий остаток задолженности: ${fmt(DB.sales.reduce((n,s)=>n+(s.deleted?0:(Number(s.debtOutstanding)||0)),0))} сум</div>`);
   if(window.__gvCashHistory?.opened){const expenses=window.__gvCashHistory.movements.filter(m=>m.kind.startsWith('expense_')&&inPeriod(m.at));const total=-expenses.reduce((n,m)=>n+m.amount,0);document.getElementById('payBreakdown').insertAdjacentHTML('beforeend',`<div class="pb-item">Расходы наличных: ${fmt(total)} сум</div>`+expenses.map(m=>`<div class="pb-item">${esc(m.at)} · ${esc(m.by||m.byId||'')} · ${esc(m.purpose)} · ${fmt(-m.amount)} сум</div>`).join(''));}
 
   // отчёт по услугам
@@ -3235,7 +3269,7 @@ function renderReports(){
   const catAgg = {};
   sales.forEach(s=> s.items.forEach(i=>{
     if(i.isService){
-      if(!catAgg['Услуги']) catAgg['Услуги'] = {rev:0, cost:0, unknown:true};
+      if(!catAgg['Услуги']) catAgg['Услуги'] = {rev:0, cost:0, unknown:false};
       catAgg['Услуги'].rev += i.price*i.qty;
       return;
     }
@@ -3627,6 +3661,7 @@ function closeModals(){
 /* --- product form --- */
 let editingId = null, editingBase = null, productAttemptId = null, productSaving = false, productFormGeneration = 0;
 function openProductForm(id=null){
+  if(!isAdmin()){toast('Изменять товары может только администратор',true);return;}
   productFormGeneration++;
   editingId = id;
   const p = id ? DB.products.find(x=>x.id===id) : {name:'',cat:CATEGORIES[0],emoji:'🌿',price:'',cost:'',stock:0,sku:''};
@@ -3656,6 +3691,7 @@ function openProductForm(id=null){
 }
 
 async function saveProduct(){
+  if(!isAdmin()){toast('Изменять товары может только администратор',true);return;}
   if(productSaving)return;
   const name = document.getElementById('f-name').value.trim();
   const price = +document.getElementById('f-price').value;
@@ -4543,10 +4579,10 @@ function init(){
   // POS
   let searchTimer;
   document.getElementById('posSearch').oninput = ()=>{clearTimeout(searchTimer);searchTimer=setTimeout(renderProductGrid,250);};
+  document.getElementById('mobileProducts').onclick=()=>go(document.getElementById('view-products').classList.contains('active')?'pos':'products');
   document.getElementById('debtNav').onclick=()=>{if(window.__gvOpenDebts)void window.__gvOpenDebts();else toast('Список долгов недоступен',true);};
   document.getElementById('mobileDebt').onclick=()=>{if(window.__gvOpenDebts)void window.__gvOpenDebts();else toast('Список долгов недоступен',true);};
   for(const id of ['cashNav','mobileCash'])document.getElementById(id).onclick=()=>{if(window.__gvOpenCash)void window.__gvOpenCash();else toast('Наличная касса недоступна',true);};
-  for(const id of ['telegramReviewNav','mobileTelegramReview'])document.getElementById(id).onclick=()=>{if(window.__gvTelegramReview)void window.__gvTelegramReview();else toast('Telegram недоступен',true);};
   document.getElementById('posSearch').onkeydown = e=>{
     if(e.key!=='Enter') return;
     clearTimeout(searchTimer);
@@ -4824,6 +4860,10 @@ function init(){
 /* запуск после успешного входа */
 function startApp(){
   load();               // на всякий случай, если данные менялись в другой вкладке
+  if(CURRENT?.role!=='admin'){
+    const strip=x=>Array.isArray(x)?x.map(strip):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).filter(([k])=>!/(cost|profit|margin|себестоим|прибыл|марж|purchase.?price)/i.test(k)).map(([k,v])=>[k,strip(v)])):x;
+    DB=strip(DB);window.DB=DB;try{localStorage.setItem('greenville_pos_v1',JSON.stringify(DB));}catch(e){}
+  }
   try{ sessionStorage.setItem('gv_backup_v1', JSON.stringify(DB)); }catch(e){}
   applyRole();
   renderPos();
@@ -4853,6 +4893,7 @@ function openUserMenu(){
 }
 
 function exportCSV(){
+  if(!isAdmin()){toast('Экспорт доступен только администратору',true);return;}
   const rows = [['Чек','Дата','Кассир','Позиции','Оплата','Сумма','Скидка %','Скидка сум','Услуги сум','Прибыль']];
   DB.sales.forEach(s=>{
     const d = s.discountTotal != null ? s.discountTotal : Math.round(s.subtotal*(s.discountPct||0)/100);
@@ -5004,6 +5045,7 @@ document.addEventListener('DOMContentLoaded', init);
     return 'Greenville-данные-' + d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json';
   }
   function saveBackup(){
+    if(!isAdmin()){if(typeof toast==='function')toast('Копия доступна только администратору',true);return;}
     try{
       const blob = new Blob([JSON.stringify(backupPayload(), null, 1)], {type:'application/json'});
       const a = document.createElement('a');
@@ -5565,6 +5607,83 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             status:async body=>{const r=await api('POST','/api/experimental/receipt-status',{receipt:JSON.parse(body)});return r&&r.ok?r.status:'unknown';},
             send:async body=>{const data=JSON.parse(body);const route=data.kind==='cash_open'?'/api/experimental/cash-open':data.kind==='expense'?'/api/experimental/expense':data.kind==='refund'?'/api/experimental/refund':data.kind==='debt_correction'?'/api/experimental/debt-correction':data.kind==='debt_payment'?'/api/experimental/debt-payment':data.kind==='customer_add'?'/api/experimental/customer-add':data.kind==='product_import'?'/api/experimental/product-import':data.kind==='product_archive'?'/api/experimental/product-archive':data.kind==='product_save'?'/api/experimental/product-save':data.kind==='stock_add'?'/api/experimental/stock-add':['void','restore','pay','edit','note'].includes(data.kind)?'/api/experimental/receipt-change':'/api/experimental/receipt';const r=await api('POST',route,{receipt:data});return r&&r.ok?'accepted':r&&r.__status===409?{status:'conflict',reason:r.code==='STALE_FINANCIAL_REVISION'?'Данные продажи изменились. Обновите информацию.':'Операция отклонена. Проверьте данные и доступные суммы.'}:'unknown';}
           };
+          // A draft belongs to one account. Local storage protects edits until the
+          // server acknowledges them; server revisions protect against another tab.
+          const draftKey='greenville_draft_v1:'+conf.base+':'+String(CURRENT.id);
+          const lockDraft=value=>{const view=document.getElementById('view-pos');view.classList.toggle('gv-draft-pending',value);view.style.pointerEvents=value?'none':'';};
+          let draftState=null,draftReady=false,draftTimer=null,draftTail=Promise.resolve(),draftConflict=false;
+          const saveDraftLocal=()=>localStorage.setItem(draftKey,JSON.stringify(draftState));
+          const readDraftLocal=()=>{try{return JSON.parse(localStorage.getItem(draftKey)||'null');}catch(_){return null;}};
+          const snapshotDraft=()=>({id:draftState?.id||crypto.randomUUID(),items:cart.map(i=>({id:String(i.id),name:String(i.name||''),qty:i.qty,price:i.price,isService:!!i.isService})),discount:cartTotals().discount,customerId:cartCustomer?String(cartCustomer.id):null,note:cartNote?.text||null});
+          const sameDraft=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+          const payloadOf=d=>d&&({id:d.id,items:d.items,discount:d.discount,customerId:d.customerId,note:d.note});
+          const draftSync=()=>{
+            const job=draftTail.catch(()=>{}).then(async()=>{
+              if(!draftReady || !draftState || draftConflict || draftState.intent || !CURRENT || String(CURRENT.id)!==session.id)return false;
+              const current=await api('GET','/api/experimental/draft');if(!current?.ok)return false;
+              if(!CURRENT || String(CURRENT.id)!==session.id)return false;
+              const remote=current.draft,local=draftState;
+              if(!remote && local.revision>0 && local.sent && !local.sent.items.length){local.id=crypto.randomUUID();local.revision=0;local.draft.id=local.id;local.sent=null;saveDraftLocal();}
+              if(remote && remote.id===local.id && remote.revision===local.revision+1 && sameDraft(payloadOf(remote),local.sent)){
+                local.revision=remote.revision;local.sent=null;saveDraftLocal();
+              }
+              if((remote?.revision||0)!==local.revision || (remote && remote.id!==local.id)){
+                draftConflict=true;toast('Черновик изменён на другом устройстве. Проверьте корзину перед продажей.',true);return false;
+              }
+              if(!local.dirty)return true;
+              const sent=structuredClone(local.draft), revision=local.revision;
+              local.sent=sent;saveDraftLocal();
+              let result;
+              if(!sent.items.length && revision){result=await api('POST','/api/experimental/draft',{cancel:true,id:local.id,expectedRevision:revision});}
+              else if(!sent.items.length){local.dirty=false;local.sent=null;saveDraftLocal();return true;}
+              else result=await api('POST','/api/experimental/draft',{expectedRevision:revision,draft:sent});
+              if(!result?.ok)return false;
+              if(!sent.items.length){local.id=crypto.randomUUID();local.revision=0;local.draft.id=local.id;}
+              else local.revision=result.draft.revision;
+              local.sent=null;local.dirty=!sameDraft(sent,local.draft);saveDraftLocal();
+              return !local.dirty || await draftSyncAgain();
+            });draftTail=job;return job;
+          };
+          // Never recursively wait on draftTail from inside itself.
+          async function draftSyncAgain(){setTimeout(()=>void draftSync().catch(()=>{}),0);return false;}
+          window.__gvDraftSync=draftSync;
+          window.__gvDraftCapture=()=>{
+            if(!draftReady || !CURRENT || String(CURRENT.id)!==String(session.id) || cartOrder || draftState?.intent)return;
+            const draft=snapshotDraft();
+            if(!draftState)draftState={id:draft.id,revision:0,draft,dirty:false};
+            if(sameDraft(draft,draftState.draft))return;
+            draftState.draft=draft;draftState.dirty=true;
+            try{saveDraftLocal();}catch(_){draftConflict=true;toast('Не удалось сохранить корзину на устройстве',true);return;}
+            clearTimeout(draftTimer);draftTimer=setTimeout(()=>void draftSync().catch(()=>{}),300);
+          };
+          const session={id:String(CURRENT.id)};
+          draftState=readDraftLocal();
+          if(draftState?.intent){
+            lockDraft(true);
+            const intent=draftState.intent;
+            await outbox.add(intent);await outbox.flush(transport);
+            const status=await transport.status(JSON.stringify(intent));
+            if(status==='accepted'){localStorage.removeItem(draftKey);draftState=null;lockDraft(false);}
+            else{draftConflict=true;toast('Проверяется предыдущая продажа. Не оформляйте чек повторно.',true);}
+          }
+          let remoteDraft=null;
+          try{const response=await api('GET','/api/experimental/draft');if(response?.ok)remoteDraft=response.draft;}catch(_){}
+          if(!draftState && remoteDraft)draftState={id:remoteDraft.id,revision:remoteDraft.revision,draft:payloadOf(remoteDraft),dirty:false};
+          if(draftState?.draft && !draftState.intent){
+            const d=draftState.draft;
+            cart=d.items.map(i=>{const p=(DB.products||[]).find(p=>String(p.id)===i.id),svc=i.isService?SERVICES.find(s=>s.name===i.name):null;if(i.isService){const n=Number(i.id.replace(/^svc/,''));if(Number.isSafeInteger(n))svcSeq=Math.max(svcSeq,n);}return {...p,id:i.id,name:i.name,qty:i.qty,price:i.price,isService:i.isService,svcKey:svc?.key,emoji:svc?.emoji||p?.emoji,stock:i.isService?Infinity:(p?.stock??0)};});
+            cartDiscount=0;cartDiscountSum=d.discount;cartCustomer=(DB.customers||[]).find(c=>String(c.id)===d.customerId)||null;cartNote=d.note?{text:d.note}:null;cartOrder=null;
+          }
+          draftReady=true;renderCart();
+          if(draftState && !draftConflict)void draftSync().catch(()=>{});
+          window.__gvDraftRecover=async()=>{
+            if(!draftState?.intent || !CURRENT || String(CURRENT.id)!==session.id)return;
+            await outbox.add(draftState.intent);
+            if(!CURRENT || String(CURRENT.id)!==session.id)return;
+            await outbox.flush(transport);
+            if(!CURRENT || String(CURRENT.id)!==session.id)return;
+            if(await transport.status(JSON.stringify(draftState.intent))==='accepted'){localStorage.removeItem(draftKey);draftState=null;draftConflict=false;lockDraft(false);cart=[];cartOrder=null;cartCustomer=null;cartNote=null;cartDiscount=0;cartDiscountSum=0;renderCart();}
+          };
           window.__gvReviewConflicts=async()=>{
             if(!CURRENT || CURRENT.role!=='admin')return;
             const entries=(await outbox.list()).filter(e=>{try{const x=JSON.parse(e.body);return e.status==='conflict' && ['refund','debt_correction','void','restore'].includes(x.kind) && String(x.cashierId)===String(CURRENT.id);}catch(_){return false;}});
@@ -5590,6 +5709,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             saving=true;
             let committed=false;
             try{
+              if(!cartOrder && (!await draftSync() || !draftState || draftState.dirty || draftConflict)){toast('Для оформления необходимо сохранить корзину на сервере. Проверьте связь.',true);return;}
+              if(cartOrder && (!navigator.onLine || draftConflict)){toast('Для оплаты требуется связь с сервером.',true);return;}
               const cartBefore=JSON.stringify(cart);
               const discountBefore=cartDiscountSum, percentBefore=cartDiscount;
               const contextBefore=JSON.stringify({cartCustomer,cartNote,payMethod,splitCash,splitCard,cartOrder});
@@ -5602,6 +5723,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 cardSum:payMethod==='mixed'?clampMoney(splitCard,total.total):payMethod==='card'?total.total:0};
               if(paymentOverride){receipt.payments=paymentOverride.payments;receipt.customerId=paymentOverride.customer?String(paymentOverride.customer.id):null;}
               if(paymentOverride && paymentOverride.customer && paymentOverride.customer.isNew)receipt.newCustomer={id:paymentOverride.customer.id,name:paymentOverride.customer.name,phone:paymentOverride.customer.phone};
+              if(!cartOrder){receipt.draftId=draftState.id;receipt.draftRevision=draftState.revision;}
               if(cartOrder){
                 const old=DB.sales.find(s=>String(s.id)===String(cartOrder.id));
                 const norm=items=>JSON.stringify(items.map(i=>[String(i.id),i.qty,i.price,!!i.isService]).sort((a,b)=>a[0].localeCompare(b[0])));
@@ -5614,6 +5736,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 receipt={operationId:receipt.operationId,cashierId:receipt.cashierId,kind:'pay',saleId:String(old.id),revision:old.revision||1,pay:receipt.pay,cashSum:receipt.cashSum,cardSum:receipt.cardSum};
                 if(paymentOverride)receipt.payments=paymentOverride.payments;
               }
+              if(!draftState)draftState={id:crypto.randomUUID(),revision:0,draft:null,dirty:false};
+              draftState.intent=receipt;saveDraftLocal();lockDraft(true);
               await outbox.add(receipt);
               committed=true;
               await updateQueueStatus();
@@ -5627,7 +5751,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
               await outbox.flush(transport);
               await updateQueueStatus();
               const waiting=(await outbox.list()).some(e=>e.operationId===receipt.operationId);
-              if(!waiting)toast('Продажа подтверждена сервером');
+              if(!waiting){localStorage.removeItem(draftKey);draftState=null;draftReady=true;lockDraft(false);renderCart();try{await window.__gvExperimentalSync();}catch(_){}toast('Продажа подтверждена сервером');}
+              else{draftConflict=true;toast('Ожидается подтверждение продажи. Проверьте связь.',true);}
             }catch(error){if(committed){window.__gvCartCommitConflict=true;toast('Чек сохранён в очереди. Проверьте очередь и очистите корзину перед новым чеком.',true);}else toast('Не удалось сохранить чек: '+error.message,true);}
             finally{saving=false;}
           };
@@ -5639,10 +5764,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             saving=true;
             let committed=false;
             try{
+              if(!await draftSync() || !draftState || draftState.dirty || draftConflict){toast('Для сохранения чека необходимо соединение с сервером.',true);return null;}
               const snapshot=JSON.stringify(cart),discountBefore=cartDiscountSum,percentBefore=cartDiscount,total=cartTotals();
               const receipt={operationId:crypto.randomUUID(),cashierId:String(CURRENT.id),kind:'park',date:new Date().toISOString(),
                 items:cart.map(i=>({productId:String(i.id),name:i.name,quantity:i.qty,price:i.price,service:!!i.isService})),
-                discount:total.discount,total:total.total,customerId:cartCustomer?String(cartCustomer.id):null,note:cartNote?JSON.parse(JSON.stringify(cartNote)):null};
+                discount:total.discount,total:total.total,customerId:cartCustomer?String(cartCustomer.id):null,note:cartNote?JSON.parse(JSON.stringify(cartNote)):null,draftId:draftState.id,draftRevision:draftState.revision};
+              draftState.intent=receipt;saveDraftLocal();lockDraft(true);
               await outbox.add(receipt);committed=true;await updateQueueStatus();
               if(JSON.stringify(cart)!==snapshot || cartDiscountSum!==discountBefore || cartDiscount!==percentBefore){window.__gvCartCommitConflict=true;toast('Чек сохранён, но корзина изменилась. Проверьте очередь и очистите корзину.',true);return null;}
               await outbox.flush(transport);await updateQueueStatus();
@@ -5650,6 +5777,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
               if(waiting){cart=[];cartOrder=null;cartCustomer=null;cartNote=null;cartDiscount=0;cartDiscountSum=0;renderCart();toast('Чек в очереди и будет отложен после связи');return null;}
               const status=await api('POST','/api/experimental/receipt-status',{receipt});
               if(!status || status.status!=='accepted' || !status.saleId){cart=[];cartOrder=null;renderCart();toast('Чек подтверждён; обновите список отложенных чеков');return null;}
+              localStorage.removeItem(draftKey);draftState=null;lockDraft(false);
               await window.__gvExperimentalSync();
               if(keepCart)cartOrder={id:String(status.saleId)};
               else{cart=[];cartOrder=null;cartCustomer=null;cartNote=null;cartDiscount=0;cartDiscountSum=0;renderCart();}
@@ -5657,20 +5785,35 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             }catch(error){if(committed){window.__gvCartCommitConflict=true;toast('Чек сохранён в очереди. Проверьте очередь и очистите корзину.',true);}else toast('Не удалось сохранить отложенный чек: '+error.message,true);return null;}
             finally{saving=false;}
           };
-          let catalogSyncTail=Promise.resolve();
+          let catalogSyncTail=Promise.resolve(),stateRevision=null;
+          const historyViews=new Set(['history','reports','shifts','staff']);
+          const fetchHistory=async view=>{
+            const o=await api('GET','/api/experimental/state?scope=full');
+            if(!o?.ok || !o.db || !CURRENT || String(CURRENT.id)!==session.id)return false;
+            if(o.role!==CURRENT.role){CURRENT.role=o.role;role=o.role;applyRole();if(!can(view))return false;}
+            DB.sales=o.db.sales;window.DB=DB;
+            if(view==='reports'){const cash=await api('GET','/api/experimental/cash');window.__gvCashHistory=cash&&cash.ok?cash:null;}
+            return true;
+          };
+          window.__gvLoadHistory=view=>{
+            const job=catalogSyncTail.catch(()=>{}).then(()=>fetchHistory(view));catalogSyncTail=job;return job;
+          };
           window.__gvExperimentalSync=()=>{
             const job=catalogSyncTail.catch(()=>{}).then(async()=>{
             await outbox.flush(transport);
-            const o=await api('GET','/api/experimental/state');
+            const o=await api('GET','/api/experimental/state?scope=pos'+(stateRevision?'&revision='+encodeURIComponent(stateRevision):''));
             if(o&&o.ok&&o.db){
               DB=o.db;
+              stateRevision=o.revision||null;
               if(CURRENT && o.role && CURRENT.role!==o.role){CURRENT.role=o.role;role=o.role;applyRole();if(o.role!=='admin')go('pos');}
               try{localStorage.setItem('greenville_pos_v1',JSON.stringify(DB));}catch(e){}refreshConfirmedCatalog();
+              const active=document.querySelector('.view.active')?.id?.replace(/^view-/,'');
+              if(historyViews.has(active) && !await fetchHistory(active))return false;
+              if(active==='history')renderHistory();else if(active==='reports')renderReports();else if(active==='shifts')renderShifts();else if(active==='staff')renderStaff();
             }
-            const cash=await api('GET','/api/experimental/cash');window.__gvCashHistory=cash&&cash.ok?cash:null;
             const n=await updateQueueStatus();
             paint(n?'off':'ok',n?'Ожидают отправки: '+n:'Общая база');
-            return !!(o && o.ok && o.db);
+            return !!(o && o.ok && (o.db || o.unchanged));
             });catalogSyncTail=job;return job;
           };
           window.__gvTelegramReview=async()=>{
@@ -5706,14 +5849,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             const receipt={operationId:crypto.randomUUID(),cashierId:String(CURRENT.id),kind:'debt_payment',saleId:String(saleId),method,amount};
             await outbox.add(receipt);await updateQueueStatus();toast('Платёж сохранён в очереди и ожидает подтверждения');
             await outbox.flush(transport);await updateQueueStatus();
-            const entry=(await outbox.list()).find(x=>x.operationId===receipt.operationId);return entry?(entry.status==='conflict'?'conflict':'pending'):'confirmed';
+            const entry=(await outbox.list()).find(x=>x.operationId===receipt.operationId);if(!entry)try{await window.__gvExperimentalSync();}catch(_){}return entry?(entry.status==='conflict'?'conflict':'pending'):'confirmed';
           },async(saleId,action,reason,paymentId,payments,expectedRevision)=>{
             if(!CURRENT||CURRENT.role!=='admin')throw Error('admin required');
             const old=DB.sales.find(s=>String(s.id)===String(saleId));
             const receipt={operationId:crypto.randomUUID(),cashierId:String(CURRENT.id),kind:'debt_correction',saleId:String(saleId),action,reason,expectedRevision,originalState:old?{payments:old.payments,debtOutstanding:old.debtOutstanding,refunds:old.refunds||[],debtPayments:old.debtPayments||[]}:null};
             if(paymentId)receipt.paymentId=paymentId;if(payments)receipt.payments=payments;
             await outbox.add(receipt);await updateQueueStatus();toast('Исправление ожидает подтверждения');await outbox.flush(transport);await updateQueueStatus();
-            const entry=(await outbox.list()).find(x=>x.operationId===receipt.operationId);return entry?(entry.status==='conflict'?'conflict':'pending'):'confirmed';
+            const entry=(await outbox.list()).find(x=>x.operationId===receipt.operationId);if(!entry)try{await window.__gvExperimentalSync();}catch(_){}return entry?(entry.status==='conflict'?'conflict':'pending'):'confirmed';
           },CURRENT && CURRENT.role==='admin');
           let refundBusy=false;
           window.__gvRefundPayment=async sale=>{
@@ -5771,16 +5914,20 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             if(saving)return;
             const sale=DB.sales.find(s=>String(s.id)===String(saleId));
             if(!sale || !sale.operationId){toast('Старый чек требует отдельной проверки',true);return;}
+            if(sale.paid!==false && !sale.payments){toast('Не хватает истории оплаты. Для старого чека нужна ручная сверка.',true);return;}
             if(!CURRENT || !CURRENT.id)return;
             const debt=!!(sale.payments && sale.payments.debt>0);
-            if(!confirm((deleted?'Удалить':'Восстановить')+' чек #'+saleId+'?'+(debt?' Будут изменены задолженность и остатки товара. Отменить можно только полностью неоплаченный долг.':'')))return;
+            if(!confirm((deleted?'Удалить':'Восстановить')+' чек #'+saleId+'?'+(deleted?' Остатки и задолженность будут пересчитаны. Деньги автоматически не возвращаются: фактический возврат необходимо подтвердить отдельно.':'')))return;
             saving=true;
             try{
-              const change={operationId:crypto.randomUUID(),cashierId:String(CURRENT.id),kind:deleted?'void':'restore',saleId:String(saleId),revision:sale.revision||1,...(debt?{financialRevision:sale.financialRevision||1}:{})};
+              const change={operationId:crypto.randomUUID(),cashierId:String(CURRENT.id),kind:deleted?'void':'restore',saleId:String(saleId),revision:sale.revision||1,...(sale.payments?{financialRevision:sale.financialRevision||1}:{})};
               await outbox.add(change);await updateQueueStatus();
               toast('Изменение чека сохранено и ожидает подтверждения');
-              await window.__gvExperimentalSync();
-              if(!(await outbox.list()).some(e=>e.operationId===change.operationId))toast('Изменение подтверждено сервером');
+              const refreshed=await window.__gvExperimentalSync();
+              if(!(await outbox.list()).some(e=>e.operationId===change.operationId)){
+                if(refreshed){const updated=DB.sales.find(s=>String(s.id)===String(saleId));if(updated && String(openSaleId)===String(saleId))showReceipt(updated);renderHistory();renderReports();}
+                toast(refreshed?'Изменение подтверждено сервером':'Изменение подтверждено; обновите данные',!refreshed);
+              }
             }catch(error){toast('Не удалось сохранить изменение: '+error.message,true);}
             finally{saving=false;}
           };
@@ -5822,7 +5969,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           };
           window.__gvSaveProduct=async(data,current)=>{
             if(saving)return;
-            if(!CURRENT || !['admin','cashier'].includes(CURRENT.role)){toast('Нет доступа',true);return;}
+            if(!CURRENT || CURRENT.role!=='admin'){toast('Нет доступа',true);return;}
             saving=true;
             try{
               const product={...data,id:current?String(current.id):crypto.randomUUID()};
@@ -5885,6 +6032,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         }
       }
       if(window.__gvExperimentalCheckout){
+        if(window.__gvDraftRecover)try{await window.__gvDraftRecover();}catch(_){}
+        if(window.__gvDraftSync)try{await window.__gvDraftSync();}catch(_){}
         if(window.__gvExperimentalSync && await window.__gvExperimentalSync())window.__gvCloudVerificationPending=false;
         return;
       }
@@ -6391,6 +6540,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
 
   window.addEventListener('online', ()=>{ if(conf && token){ paint('ok'); window.cloudTick(); window.cloudSyncCatalog(); } });
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && conf && token)void window.cloudTick();});
 
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ()=> setTimeout(boot, 120));
   else setTimeout(boot, 120);

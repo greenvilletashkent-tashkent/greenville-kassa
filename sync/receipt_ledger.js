@@ -64,6 +64,14 @@ function acceptReceipt(state, receipt, persist, actor = {}) {
   }
   if (!Number.isSafeInteger(receipt.total) || receipt.total < 0) throw new Error('invalid total');
   const next = structuredClone(state);
+  if(receipt.draftId!==undefined){
+    const key=String(actor.id||''),draft=next.drafts && next.drafts[key];
+    if(!draft || draft.id!==receipt.draftId || draft.revision!==receipt.draftRevision)throw new Error('draft revision conflict');
+    const lines=receipt.items.map(i=>[String(i.productId),String(i.name||''),i.quantity,i.price,!!i.service]);
+    const saved=draft.items.map(i=>[i.id,i.name,i.qty,i.price,i.isService]);
+    if(JSON.stringify(lines)!==JSON.stringify(saved) || receipt.discount!==draft.discount || (receipt.note?.text||null)!==draft.note)throw new Error('draft content conflict');
+    delete next.drafts[key];next.usedDrafts={...(next.usedDrafts||{}),[draft.id]:receipt.operationId};
+  }
   if(receipt.newCustomer!==undefined){
     const c=receipt.newCustomer;
     if(!c || typeof c.id!=='string' || c.id!==receipt.customerId || !/^[0-9a-f-]{36}$/i.test(c.id) || typeof c.name!=='string' || !c.name.trim() || c.name.length>120 || typeof c.phone!=='string' || c.phone.length>40 || (next.customers||[]).some(x=>String(x.id)===c.id))throw Error('invalid new customer');
@@ -71,12 +79,11 @@ function acceptReceipt(state, receipt, persist, actor = {}) {
   }
   const seen = new Set();
   const lines = [];
-  let cost = 0, unknownGoodsCost = false, unknownServiceCost = false;
+  let cost = 0, unknownGoodsCost = false;
   for (const item of receipt.items) {
     if (!item || !Number.isSafeInteger(item.quantity) || item.quantity <= 0 || !Number.isSafeInteger(item.price) || item.price < 0) throw new Error('invalid item');
     if (item.service === true) {
-      lines.push({id:item.productId || 'service',name:String(item.name || 'Услуга'),isService:true,qty:item.quantity,price:item.price});
-      unknownServiceCost = true;
+      lines.push({id:item.productId || 'service',name:String(item.name || 'Услуга'),isService:true,qty:item.quantity,price:item.price,cost:0});
       continue;
     }
     if (typeof item.productId !== 'string' || seen.has(item.productId)) throw new Error('invalid product');
@@ -104,7 +111,7 @@ function acceptReceipt(state, receipt, persist, actor = {}) {
   const sale={id:saleId,operationId:receipt.operationId,revision:1,date,paidAt:parked?null:date,cashReceivedAt:parked?null:new Date().toISOString(),paid:!parked,
     items:lines,subtotal:gross,total:receipt.total,discountTotal:receipt.discount,discountSum:receipt.discount,
     servicesSum:receipt.items.filter(i=>i.service===true).reduce((sum,i)=>sum+i.price*i.quantity,0),
-    cost:unknownGoodsCost?null:cost,profit:(unknownGoodsCost||unknownServiceCost)?null:receipt.total-cost,
+    cost:unknownGoodsCost?null:cost,profit:unknownGoodsCost?null:receipt.total-cost,
     cashier:actor.name || '',byId:actor.id || null,customerId:receipt.customerId?String(receipt.customerId):null,note:receipt.note?structuredClone(receipt.note):null,...paid};
   if(sale.customerId && !(next.customers||[]).some(c=>String(c.id)===sale.customerId))throw new Error('customer not found');
   if(!parked)awardBonus(next,sale);
@@ -126,17 +133,24 @@ function changeReceipt(state, change, persist, actor={}) {
   const next=structuredClone(state), sale=next.sales.find(s=>String(s.id)===String(change.saleId));
   if(!sale || !sale.operationId)throw new Error('sale not found or legacy sale');
   const debtSale=!!(sale.payments && sale.payments.debt>0);
-  if(debtSale && change.kind!=='note'){
-    if(!['void','restore'].includes(change.kind))throw new Error('payment breakdown requires reconciliation');
+  if(debtSale && !['note','void','restore'].includes(change.kind))throw new Error('payment breakdown requires reconciliation');
+  if(sale.payments && ['void','restore'].includes(change.kind)){
     if(actor.role!=='admin')throw new Error('forbidden');
     if(!Number.isSafeInteger(change.financialRevision)||change.financialRevision!==(sale.financialRevision||1))throw new Error('financial revision conflict');
     const p=sale.payments;
-    if(p.cash!==0||p.terminal!==0||p.owner_card!==0||(sale.debtPayments||[]).length||(sale.refunds||[]).length||(sale.debtCorrections||[]).length)throw new Error('payment breakdown requires reconciliation');
-    if(change.kind==='void' && sale.debtOutstanding!==p.debt)throw new Error('payment breakdown requires reconciliation');
-    if(change.kind==='restore' && (sale.debtOutstanding!==0 || sale.voidedDebtOutstanding!==p.debt))throw new Error('payment breakdown requires reconciliation');
+    if(['cash','terminal','owner_card','debt'].some(k=>!Number.isSafeInteger(p[k]) || p[k]<0) || Object.values(p).reduce((a,b)=>a+b,0)!==sale.total || !Number.isSafeInteger(sale.debtOutstanding) || sale.debtOutstanding<0 || sale.debtOutstanding>p.debt || !Array.isArray(sale.debtPayments) || !Array.isArray(sale.refunds||[]) || !Array.isArray(sale.debtCorrections||[]))throw new Error('payment breakdown requires reconciliation');
+    if((sale.debtPayments||[]).some(x=>!x || !['cash','terminal','owner_card'].includes(x.method) || !Number.isSafeInteger(x.amount) || x.amount<=0) || (sale.refunds||[]).some(r=>!r || !r.amounts || ['cash','terminal','owner_card'].some(k=>!Number.isSafeInteger(r.amounts[k]??0) || (r.amounts[k]??0)<0)))throw new Error('payment breakdown requires reconciliation');
+    const ids=new Set(),reversed=new Set();
+    for(const entry of sale.debtPayments){if(typeof entry.operationId!=='string' || ids.has(entry.operationId))throw new Error('payment breakdown requires reconciliation');ids.add(entry.operationId);}
+    for(const entry of sale.debtCorrections||[]){if(entry.action==='reverse_repayment'){if(!ids.has(entry.paymentId) || reversed.has(entry.paymentId))throw new Error('payment breakdown requires reconciliation');reversed.add(entry.paymentId);}else if(entry.action!=='correct_initial')throw new Error('payment breakdown requires reconciliation');}
+    const repaid=sale.debtPayments.filter(x=>!reversed.has(x.operationId)).reduce((n,x)=>n+x.amount,0);
+    if(!Number.isSafeInteger(repaid) || (change.kind==='void' && p.debt-repaid!==sale.debtOutstanding) || (change.kind==='restore' && debtSale && (sale.debtOutstanding!==0 || sale.voidedDebtOutstanding!==p.debt-repaid)))throw new Error('payment breakdown requires reconciliation');
+    if(['cash','terminal','owner_card'].some(k=>!Number.isSafeInteger(refundable(sale,k)) || refundable(sale,k)<0))throw new Error('payment breakdown requires reconciliation');
+    if(change.kind==='restore' && ((sale.refunds||[]).length || (sale.debtPayments||[]).length || (sale.debtCorrections||[]).length))throw new Error('payment breakdown requires reconciliation');
   }
   if(actor.role!=='admin' && (['void','restore'].includes(change.kind) || (change.kind==='edit' && sale.paid)))throw new Error('forbidden');
   if(actor.role!=='admin' && String(sale.byId)!==String(actor.id))throw new Error('forbidden');
+  if(['void','restore'].includes(change.kind) && sale.paid!==false && !sale.payments)throw new Error('payment history unavailable; manual reconciliation required');
   if((sale.revision||1)!==change.revision)throw new Error('sale revision conflict');
   if(change.kind==='note'){
     if(change.note!==null && (!change.note || typeof change.note.text!=='string' || change.note.text.length>2000))throw new Error('invalid note');
@@ -150,11 +164,11 @@ function changeReceipt(state, change, persist, actor={}) {
     if(sale.deleted || !Array.isArray(change.items) || !change.items.length)throw new Error('invalid sale edit');
     const oldQty=new Map(),newQty=new Map(),lines=[];
     for(const i of sale.items||[]){if(!i.isService)oldQty.set(String(i.id),(oldQty.get(String(i.id))||0)+i.qty);}
-    let gross=0,cost=0,unknownGoods=false,unknownService=false,serviceRevenue=0;
+    let gross=0,cost=0,unknownGoods=false,serviceRevenue=0;
     for(const i of change.items){
       if(!i || !Number.isSafeInteger(i.quantity) || i.quantity<=0 || !Number.isSafeInteger(i.price) || i.price<0)throw new Error('invalid item');
       gross+=i.quantity*i.price;if(!Number.isSafeInteger(gross))throw new Error('invalid total');
-      if(i.service===true){unknownService=true;serviceRevenue+=i.price*i.quantity;lines.push({id:i.productId||'service',name:String(i.name||'Услуга'),isService:true,qty:i.quantity,price:i.price});continue;}
+      if(i.service===true){serviceRevenue+=i.price*i.quantity;lines.push({id:i.productId||'service',name:String(i.name||'Услуга'),isService:true,qty:i.quantity,price:i.price,cost:0});continue;}
       if(typeof i.productId!=='string' || newQty.has(i.productId))throw new Error('invalid product');
       const p=next.products.find(p=>String(p.id)===i.productId);if(!p)throw new Error('unknown product');
       newQty.set(i.productId,i.quantity);
@@ -168,7 +182,7 @@ function changeReceipt(state, change, persist, actor={}) {
       const stock=p.stock+(oldQty.get(id)||0)-(newQty.get(id)||0);if(!Number.isSafeInteger(stock))throw new Error('invalid stock');p.stock=stock;
     }
     Object.assign(sale,{items:lines,subtotal:gross,discountTotal:change.discount,discountSum:change.discount,total:change.total,
-      servicesSum:serviceRevenue,cost:unknownGoods?null:cost,profit:unknownGoods||unknownService?null:change.total-cost,
+      servicesSum:serviceRevenue,cost:unknownGoods?null:cost,profit:unknownGoods?null:change.total-cost,
       revision:(sale.revision||1)+1,updatedAt:new Date().toISOString()});
     if(sale.payments)sale.financialRevision=(sale.financialRevision||1)+1;
     next.operations[change.operationId]={hash,saleId:String(sale.id),actorId:actor.id||null};
@@ -198,7 +212,7 @@ function changeReceipt(state, change, persist, actor={}) {
   const eventAt=new Date().toISOString();
   if(sale.paid){
     const snapshot=structuredClone({total:sale.total,cost:sale.cost,profit:sale.profit,items:sale.items,subtotal:sale.subtotal,discountTotal:sale.discountTotal,discountPct:sale.discountPct,cashier:sale.cashier});
-    sale.financialEvents=[...(sale.financialEvents||[]),{kind:deleting?'void':'restore',at:eventAt,operationId:change.operationId,byId:actor.id,snapshot,...(debtSale?{debtDelta:(deleting?-1:1)*sale.payments.debt}:{})}];
+    sale.financialEvents=[...(sale.financialEvents||[]),{kind:deleting?'void':'restore',at:eventAt,operationId:change.operationId,byId:actor.id,snapshot,...(debtSale?{debtDelta:deleting?-sale.debtOutstanding:sale.voidedDebtOutstanding}:{})}];
   }
   if(debtSale){if(deleting){sale.voidedDebtOutstanding=sale.debtOutstanding;sale.debtOutstanding=0;}else{sale.debtOutstanding=sale.voidedDebtOutstanding;delete sale.voidedDebtOutstanding;}}
   sale.deleted=deleting;sale.revision=(sale.revision||1)+1;
@@ -239,7 +253,7 @@ function addCustomer(state,change,persist,actor={}){
 }
 
 function saveProduct(state, change, persist, actor={}){
-  if(actor.role!=='admin' && actor.role!=='cashier')throw new Error('forbidden');
+  if(actor.role!=='admin')throw new Error('forbidden');
   if(!change || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(change.operationId||''))throw new Error('invalid operation id');
   const input=change.product;
   if(change.kind!=='product_save' || !input || typeof input.id!=='string' || !input.id || typeof input.name!=='string' || !input.name.trim() || !Number.isSafeInteger(input.price) || input.price<=0 || (input.cost!==null && (!Number.isSafeInteger(input.cost) || input.cost<0)) || !Number.isSafeInteger(change.revision) || change.revision<0)throw new Error('invalid product');

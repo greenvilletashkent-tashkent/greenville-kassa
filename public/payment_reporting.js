@@ -1,6 +1,7 @@
 (function(root){
   'use strict';
-  function dayKey(value){const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
+  const dayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'});
+  function dayKey(value){const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';return dayFormatter.format(d);}
   function inPeriod(value,period,now=new Date(),from='',to=''){
     const k=dayKey(value),today=dayKey(now);if(!k||!today)return false;if(period==='all')return true;
     const shift=n=>{const d=new Date(today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
@@ -15,7 +16,18 @@
       const history=Array.isArray(s.financialEvents)?s.financialEvents:[];
       if((s.deleted && !history.length) || (history.length && history[0].kind!=='void')){uncertain.push(s.id);continue;}
       const base=history.length?history[0].snapshot:s;
-      const event=(data,at,sign)=>({ ...s,...data,date:at,total:(data.total||0)*sign,cost:data.cost==null?null:data.cost*sign,profit:data.profit==null?null:data.profit*sign,subtotal:(data.subtotal||0)*sign,discountTotal:data.discountTotal==null?null:data.discountTotal*sign,items:(data.items||[]).map(i=>({...i,qty:i.qty*sign})),eventSign:sign });
+      const event=(data,at,sign)=>{
+        const items=data.items||[],hasServices=items.some(i=>i.isService===true);
+        let cost=data.cost,profit=data.profit;
+        if(hasServices){
+          const goods=items.filter(i=>i.isService!==true);
+          cost=goods.every(i=>knownCost(i.cost) && Number.isSafeInteger(i.qty) && i.qty>0)
+            ?goods.reduce((n,i)=>n+i.cost*i.qty,0):null;
+          if(!Number.isSafeInteger(cost))cost=null;
+          profit=cost!==null && Number.isSafeInteger(data.total) && Number.isSafeInteger(data.total-cost)?data.total-cost:null;
+        }
+        return {...s,...data,date:at,total:(data.total||0)*sign,cost:cost==null?null:cost*sign,profit:profit==null?null:profit*sign,subtotal:(data.subtotal||0)*sign,discountTotal:data.discountTotal==null?null:data.discountTotal*sign,items:items.map(i=>({...i,...(i.isService===true?{cost:0}:{}),qty:i.qty*sign})),eventSign:sign};
+      };
       events.push(event(base,s.date,1));
       for(const e of history)if((e.kind==='void'||e.kind==='restore') && e.snapshot && e.at)events.push(event(e.snapshot,e.at,e.kind==='void'?-1:1));
     }
@@ -50,6 +62,13 @@
     return out;
   }
   function refundTotals(sales,period){const result={cash:0,terminal:0,owner_card:0};for(const s of sales)for(const r of s.refunds||[])if(period(r.at))for(const k of Object.keys(result))result[k]+=r.amounts[k]||0;return result;}
+  // Ordinary sales statistics reflect the current state, independent of when
+  // an administrator cancelled or restored a receipt. Cash movements remain
+  // available through summarize(), refundTotals() and the cash register.
+  function activeRevenueEvents(sales){
+    return revenueEvents((sales||[]).filter(s=>s && !s.deleted).map(s=>({...s,financialEvents:[]})));
+  }
+  function activePayments(sales,period){return summarize((sales||[]).filter(s=>s && !s.deleted).map(s=>({...s,financialEvents:[]})),period);}
   function expenseEvents(expenses){
     const events=[];
     for(const e of expenses){
@@ -81,6 +100,6 @@
     }
     return [...rows.values()].filter(row=>row.quantity!==0||row.revenue===null||row.revenue!==0);
   }
-  root.greenvillePaymentReporting={summarize,revenueEvents,refundTotals,expenseEvents,dayKey,inPeriod,knownCost,missingCostProducts};
-  if(typeof module!=='undefined')module.exports={summarize,revenueEvents,refundTotals,expenseEvents,dayKey,inPeriod,knownCost,missingCostProducts};
+  root.greenvillePaymentReporting={summarize,revenueEvents,activeRevenueEvents,activePayments,refundTotals,expenseEvents,dayKey,inPeriod,knownCost,missingCostProducts};
+  if(typeof module!=='undefined')module.exports={summarize,revenueEvents,activeRevenueEvents,activePayments,refundTotals,expenseEvents,dayKey,inPeriod,knownCost,missingCostProducts};
 })(typeof globalThis!=='undefined'?globalThis:this);

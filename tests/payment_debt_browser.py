@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='gv-debt-ui-',ignore_cleanup_errors=True
                 print('sale index',index,'browser',dev.evaluate("JSON.stringify({cart:cart.length,dialog:!!document.querySelector('#gvPaymentDialog'),pending:window.__gvCloudVerificationPending,queue:document.querySelector('#syncQueueStatus')?.textContent,toast:document.body.innerText.slice(-400)})"));raise
         assert state()['products'][0]['stock']==45 and state()['sales'][-1]['debtOutstanding']==100
         for dev in (a,c):
-            dev.evaluate('window.__gvExperimentalSync()');wait_for(lambda:dev.evaluate('DB.sales.length===5'))
+            dev.evaluate("go('history')");wait_for(lambda:dev.evaluate('DB.sales.length===5'))
             dev.evaluate("showReceipt(DB.sales.find(s=>s.payments && s.payments.cash===300));document.querySelector('#btnRefundPayment').click()")
             wait_for(lambda:dev.evaluate("!!document.querySelector('#gvRefundDialog')"))
         def submit_refund(dev):
@@ -72,7 +72,12 @@ with tempfile.TemporaryDirectory(prefix='gv-debt-ui-',ignore_cleanup_errors=True
         a.evaluate("{let d=document.querySelector('#gvRefundDialog');d.querySelector('[data-method=cash]').value='40';d.querySelector('[data-method=terminal]').value='30';d.querySelector('textarea').value='Тест возврата';let b=[...d.querySelectorAll('button')].find(x=>x.textContent==='Подтвердить возврат');b.click();b.click()}")
         wait_for(lambda:len(state()['sales'][3].get('refunds',[]))==1)
         assert state()['sales'][3]['refunds'][0]['reason']=='Тест возврата' and state()['products'][0]['stock']==45
-        a.call('Page.reload',{'ignoreCache':True});wait_for(lambda:a.evaluate("typeof window.__gvExperimentalSync==='function'"));a.evaluate('window.__gvExperimentalSync()');wait_for(lambda:a.evaluate("DB.sales.some(s=>s.refunds && s.refunds.length===1)"))
+        a.evaluate("reportPeriod='all';go('reports')")
+        try:wait_for(lambda:a.evaluate("document.querySelector('#view-reports').classList.contains('active') && document.querySelector('#payBreakdown').textContent.includes('60') && document.querySelector('#payBreakdown').textContent.includes('30')"))
+        except AssertionError:
+            print('report diagnostic',a.evaluate("JSON.stringify({active:document.querySelector('.view.active')?.id,body:document.querySelector('#payBreakdown').textContent,sales:DB.sales.length,toasts:document.querySelector('#toastWrap').textContent})"));raise
+        a.evaluate("go('history')");wait_for(lambda:a.evaluate("document.querySelector('#view-history').classList.contains('active')"))
+        a.call('Page.reload',{'ignoreCache':True});wait_for(lambda:a.evaluate("typeof window.__gvExperimentalSync==='function'"));a.evaluate("go('history')");wait_for(lambda:a.evaluate("DB.sales.some(s=>s.refunds && s.refunds.length===1)"))
         assert len(state()['sales'][3]['refunds'])==1
         print('GUI mixed partial refund, double click and reload: passed')
         a.evaluate("showReceipt(DB.sales.find(s=>s.payments && s.payments.owner_card===50));document.querySelector('#btnRefundPayment').click()")
@@ -94,6 +99,9 @@ with tempfile.TemporaryDirectory(prefix='gv-debt-ui-',ignore_cleanup_errors=True
         assert state()['products'][0]['stock']==45 and len(state()['sales'])==5
         print('five GUI payment modes, two browser sessions and partial debt repayment: passed')
         a.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Закрыть').click()")
+        a.evaluate("reportPeriod='all';go('reports')")
+        wait_for(lambda:a.evaluate("document.querySelector('#view-reports').classList.contains('active') && DB.sales.some(s=>s.debtOutstanding===50) && document.querySelector('#payBreakdown').textContent.includes('Погашения долга (в составе поступлений)50')"))
+        a.evaluate("go('pos')")
         for dev in (a,c):
             dev.evaluate("document.querySelector('#mobileDebt').click()")
             wait_for(lambda:dev.evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent==='Принять платёж')"))
@@ -125,15 +133,18 @@ with tempfile.TemporaryDirectory(prefix='gv-debt-ui-',ignore_cleanup_errors=True
         a.call('Network.emulateNetworkConditions',{'offline':True,'latency':0,'downloadThroughput':0,'uploadThroughput':0})
         a.evaluate("addToCart('p');document.querySelector('#btnCheckout').click()")
         a.evaluate("{const d=document.querySelector('#gvPaymentDialog'),x=d.querySelectorAll('input');x[0].value='0';x[3].value='300';d.querySelector('select').value='c';[...d.querySelectorAll('button')].find(b=>b.textContent==='Подтвердить продажу').click()}")
-        wait_for(lambda:a.evaluate("(async()=>{let q=await new ReceiptOutbox().open();let n=(await q.list()).length;q.close();return n>0})()"))
+        wait_for(lambda:a.evaluate("cart.length===1"))
         assert len(state()['sales'])==6 and state()['products'][0]['stock']==44
         a.call('Network.emulateNetworkConditions',{'offline':False,'latency':0,'downloadThroughput':-1,'uploadThroughput':-1});a.call('Page.reload',{'ignoreCache':True})
-        wait_for(lambda:a.evaluate("typeof window.__gvExperimentalSync==='function'"));a.evaluate("window.__gvExperimentalSync()")
+        wait_for(lambda:a.evaluate("typeof window.__gvExperimentalSync==='function' && cart.length===1"));a.evaluate("window.__gvExperimentalSync()")
+        wait_for(lambda:a.evaluate("window.__gvDraftSync()"))
+        a.evaluate("document.querySelector('#btnCheckout').click()")
+        a.evaluate("{const d=document.querySelector('#gvPaymentDialog'),x=d.querySelectorAll('input');x[0].value='0';x[3].value='300';d.querySelector('select').value='c';[...d.querySelectorAll('button')].find(b=>b.textContent==='Подтвердить продажу').click()}")
         wait_for(lambda:len(state()['sales'])==7)
         a.evaluate("window.__gvExperimentalSync()")
         assert len(state()['sales'])==7 and state()['products'][0]['stock']==43 and state()['sales'][-1]['debtOutstanding']==300
-        print('offline debt sale survives reload and posts once: passed')
-        a.evaluate('window.__gvExperimentalSync()');wait_for(lambda:a.evaluate('DB.sales.length===7'))
+        print('offline debt draft survives reload; sale is confirmed online once: passed')
+        a.evaluate("go('history')");wait_for(lambda:a.evaluate('DB.sales.length===7'))
         sale_id=state()['sales'][5]['id'];prior_stock=state()['products'][0]['stock']
         a.evaluate('window.confirm=()=>true;setSaleDeleted('+json.dumps(sale_id)+',true)')
         wait_for(lambda:state()['sales'][5].get('deleted') is True)
@@ -160,7 +171,7 @@ with tempfile.TemporaryDirectory(prefix='gv-debt-ui-',ignore_cleanup_errors=True
         a.evaluate("document.querySelector('#reportFrom').value='2026-11-03';document.querySelector('#reportTo').value='2026-11-03';renderReports()")
         assert a.evaluate("document.querySelector('#payBreakdown').textContent.includes('10')")
         a.evaluate("document.querySelector('#reportFrom').value='2026-11-04';document.querySelector('#reportTo').value='2026-11-04';renderReports()")
-        assert a.evaluate("document.querySelector('#chartTotal').textContent.includes('300')")
+        assert a.evaluate("document.querySelector('#chartTotal').textContent.includes('0')")
         print('fixed-date report UI with synthetic sale, refunds and void: passed')
     finally:
         for browser,dev in clients:

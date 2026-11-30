@@ -138,6 +138,7 @@ if(fs.existsSync(FILE_DB)){
 let AUTH = readJson(FILE_AUTH, null);
 if(!AUTH) AUTH = {staff:[]};
 let REV = 0;
+const STATE_INSTANCE=crypto.randomBytes(12).toString('hex');
 let dbDirty = false;
 
 function saveDb(){ dbDirty = true; writeJsonAtomic(FILE_DB, DB); dbDirty = false; }
@@ -286,6 +287,11 @@ function json(res, code, obj){
   res.writeHead(code, Object.assign({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}, cors()));
   res.end(JSON.stringify(obj));
 }
+function withoutFinancialSecrets(value){
+  if(Array.isArray(value))return value.map(withoutFinancialSecrets);
+  if(!value || typeof value!=='object')return value;
+  return Object.fromEntries(Object.entries(value).filter(([key])=>!/(cost|profit|margin|себестоим|прибыл|марж|purchase.?price)/i.test(key)).map(([key,v])=>[key,withoutFinancialSecrets(v)]));
+}
 function readBody(req, limit){
   return new Promise((resolve, reject)=>{
     let size = 0; const chunks = [];
@@ -389,6 +395,7 @@ const server = http.createServer(async (req, res)=>{
 
     const me = who(req);
     if(p.startsWith('/api/') && !me) return json(res, 401, {ok:false, msg:'Нужно войти'});
+    if(!experimentalReceiptLedger && me && me.role!=='admin' && p.startsWith('/api/'))return json(res,403,{ok:false,msg:'Для работы сотрудника требуется защищённый протокол'});
     if(experimentalReceiptLedger && experimentalStorageUncertain && p.startsWith('/api/experimental/')) return json(res,503,{ok:false,msg:'Запись на диск не подтверждена; требуется перезапуск тестового сервера'});
 
     if(experimentalReceiptLedger && p === '/api/experimental/capabilities' && req.method === 'GET'){
@@ -402,17 +409,42 @@ const server = http.createServer(async (req, res)=>{
       return json(res, 200, {ok:true, id:me.id, login:me.login, name:me.name, role:me.role});
     }
 
+    if(experimentalReceiptLedger && p === '/api/experimental/draft' && req.method === 'GET'){
+      return json(res,200,{ok:true,draft:(DB.drafts||{})[String(me.id)]||null});
+    }
+    if(experimentalReceiptLedger && p === '/api/experimental/draft' && req.method === 'POST'){
+      const b=await readBody(req,256*1024), d=b.draft, current=(DB.drafts||{})[String(me.id)]||null;
+      if(!Number.isSafeInteger(b.expectedRevision) || b.expectedRevision<0 || b.expectedRevision!==(current?.revision||0))return json(res,409,{ok:false,msg:'Черновик изменён на другом устройстве'});
+      if(b.cancel===true){
+        if(!current || current.id!==b.id)return json(res,409,{ok:false,msg:'Черновик изменён на другом устройстве'});
+        try{const next=structuredClone(DB);delete next.drafts[String(me.id)];next.usedDrafts={...(next.usedDrafts||{}),[current.id]:'cancelled'};persistExperimentalDb(next);DB=next;return json(res,200,{ok:true});}
+        catch(e){return json(res,503,{ok:false,msg:'Черновик не удалён'});}
+      }
+      if(!d || typeof d!=='object' || Array.isArray(d) || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(d.id||'') || !Array.isArray(d.items) || d.items.length>500 || d.items.some(i=>!i || typeof i.id!=='string' || i.id.length>200 || typeof i.name!=='string' || i.name.length>500 || !Number.isSafeInteger(i.qty) || i.qty<=0 || !Number.isSafeInteger(i.price) || i.price<0 || typeof i.isService!=='boolean') || !Number.isSafeInteger(d.discount) || d.discount<0 || (d.customerId!==null && (typeof d.customerId!=='string' || d.customerId.length>200)) || (d.note!==null && (typeof d.note!=='string' || d.note.length>2000)))return json(res,400,{ok:false,msg:'Некорректный черновик'});
+      if((DB.usedDrafts||{})[d.id] || (current && current.id!==d.id))return json(res,409,{ok:false,msg:'Черновик уже оформлен или изменён на другом устройстве'});
+      try{
+        const next=structuredClone(DB), revision=b.expectedRevision+1;
+        next.drafts={...(next.drafts||{}),[String(me.id)]:{id:d.id,revision,items:d.items.map(i=>({id:i.id,name:i.name,qty:i.qty,price:i.price,isService:i.isService})),discount:d.discount,customerId:d.customerId,note:d.note,updatedAt:new Date().toISOString()}};
+        persistExperimentalDb(next);DB=next;return json(res,200,{ok:true,draft:next.drafts[String(me.id)]});
+      }catch(e){return json(res,503,{ok:false,msg:'Черновик не сохранён'});}
+    }
+
     if(experimentalReceiptLedger && p === '/api/experimental/state' && req.method === 'GET'){
+      const query=new URL(req.url,'http://localhost').searchParams, scope=query.get('scope')||'full';
+      if(!['full','pos'].includes(scope))return json(res,400,{ok:false,msg:'Неизвестный режим загрузки'});
+      const stateRevision=STATE_INSTANCE+':'+REV+':'+me.role+':'+scope;
+      const requested=query.get('revision');
+      if(requested===stateRevision)return json(res,200,{ok:true,unchanged:true,revision:stateRevision,role:me.role});
       const products=(DB.products||[]).map(p=>{
         if(me.role === 'admin') return p;
-        const safe={...p}; delete safe.cost; return safe;
+        return withoutFinancialSecrets(p);
       });
-      const sales=me.role === 'admin' ? DB.sales : (DB.sales||[]).filter(s=>String(s.byId)===String(me.id)).map(s=>{
-        const safe={...s}; delete safe.cost; delete safe.profit;
-        safe.items=(safe.items||[]).map(i=>{const item={...i};delete item.cost;return item;});
-        return safe;
+      const visibleSales=(DB.sales||[]).filter(s=>(scope==='full'||(s.paid===false&&!s.deleted)) && (me.role==='admin'||String(s.byId)===String(me.id)));
+      const sales=me.role === 'admin' ? visibleSales : visibleSales.map(s=>{
+        return withoutFinancialSecrets(s);
       });
-      return json(res, 200, {ok:true, db:{products,sales,customers:DB.customers||[],counter:DB.counter,bonusPct:DB.bonusPct}, role:me.role});
+      const customers=me.role==='admin'?(DB.customers||[]):withoutFinancialSecrets(DB.customers||[]);
+      return json(res, 200, {ok:true, db:{products,sales,customers,counter:DB.counter,bonusPct:DB.bonusPct}, role:me.role,revision:stateRevision});
     }
 
     if(experimentalReceiptLedger && p === '/api/experimental/receipt' && req.method === 'POST'){
@@ -431,7 +463,7 @@ const server = http.createServer(async (req, res)=>{
 
     if(experimentalReceiptLedger && p === '/api/experimental/cash' && req.method === 'GET'){
       if(!DB.cashRegister)return json(res,200,{ok:true,opened:false});
-      try{return json(res,200,{ok:true,opened:true,...require('./sync/cash_register').cashRegister(DB)});}
+      try{const result={ok:true,opened:true,...require('./sync/cash_register').cashRegister(DB)};return json(res,200,me.role==='admin'?result:withoutFinancialSecrets(result));}
       catch(e){return json(res,409,{ok:false,msg:'Наличная касса не настроена'});}
     }
     if(experimentalReceiptLedger && p === '/api/experimental/cash-open' && req.method === 'POST'){
@@ -441,7 +473,7 @@ const server = http.createServer(async (req, res)=>{
       catch(e){return json(res,e.storageError?503:409,{ok:false,msg:'Не удалось открыть кассу. Обновите данные и проверьте, не открыта ли она.'});}
     }
     if(experimentalReceiptLedger && p === '/api/experimental/expenses' && req.method === 'GET'){
-      return json(res,200,{ok:true,expenses:DB.expenses||[]});
+      return json(res,200,{ok:true,expenses:me.role==='admin'?(DB.expenses||[]):withoutFinancialSecrets(DB.expenses||[])});
     }
     if(experimentalReceiptLedger && p === '/api/experimental/expense' && req.method === 'POST'){
       const b=await readBody(req,1024*1024);
@@ -483,7 +515,7 @@ const server = http.createServer(async (req, res)=>{
         const c=(DB.customers||[]).find(x=>String(x.id)===String(s.customerId));
         return {id:s.id,operationId:s.operationId,date:s.date,customerId:s.customerId,customer:c?{id:c.id,name:c.name,phone:c.phone}:null,total:s.total,payments:s.payments,debtOutstanding:s.debtOutstanding,debtPayments:s.debtPayments,debtCorrections:s.debtCorrections||[],financialRevision:s.financialRevision||1,byId:s.byId,cashier:s.cashier,status:s.deleted?'cancelled':s.debtOutstanding===0?'closed':'open'};
       });
-      return json(res,200,{ok:true,debts});
+      return json(res,200,{ok:true,debts:me.role==='admin'?debts:withoutFinancialSecrets(debts)});
     }
     if(experimentalReceiptLedger && p === '/api/experimental/debt-payment' && req.method === 'POST'){
       const b=await readBody(req,1024*1024);
@@ -530,7 +562,7 @@ const server = http.createServer(async (req, res)=>{
 
     if(experimentalReceiptLedger && p === '/api/experimental/product-save' && req.method === 'POST'){
       const b=await readBody(req,4*1024*1024);
-      if(!['admin','cashier'].includes(me.role) || !b.receipt || String(b.receipt.cashierId||'')!==String(me.id))return json(res,403,{ok:false,msg:'Нет доступа'});
+      if(me.role!=='admin' || !b.receipt || String(b.receipt.cashierId||'')!==String(me.id))return json(res,403,{ok:false,msg:'Нет доступа'});
       const state=Object.assign({},DB,{operations:DB.operations||{}});
       try{
         const result=experimentalReceiptLedger.saveProduct(state,b.receipt,persistExperimentalDb,me);
@@ -595,7 +627,7 @@ const server = http.createServer(async (req, res)=>{
     if(p === '/api/catalog' && req.method === 'GET'){
       if(experimentalReceiptLedger && req.headers['x-gv-protocol']!=='3')return json(res,409,{ok:false,msg:'Старый протокол отключён; обновите кассу'});
       let list = Array.isArray(DB.products) ? DB.products : [];
-      if(experimentalReceiptLedger && me.role!=='admin')list=list.map(p=>{const safe={...p};delete safe.cost;return safe;});
+      if(me.role!=='admin')list=list.map(withoutFinancialSecrets);
       return json(res, 200, {ok:true, rev:REV, count:list.length, products:list});
     }
 
@@ -616,7 +648,7 @@ const server = http.createServer(async (req, res)=>{
                 || list.find(x=> norm(x.sku).endsWith(cl))
                 || null;
       let result=prod;
-      if(experimentalReceiptLedger && me.role!=='admin' && prod){result={...prod};delete result.cost;}
+      if(me.role!=='admin' && prod)result=withoutFinancialSecrets(prod);
       return json(res, 200, {ok:true, product:result});
     }
 

@@ -3,9 +3,7 @@ import os, sys, tempfile, subprocess, threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 import httpx
-sys.path.insert(0, r'C:\GREENVILLE-POS\server\tests')
-sys.path.insert(0, r'C:\GREENVILLE-POS\server')
-from test_admin_browser import DevTools, wait_for
+from browser_devtools import DevTools, wait_for
 from android_preview_server import Preview
 class AssetsPreview(Preview):
     def do_GET(self):
