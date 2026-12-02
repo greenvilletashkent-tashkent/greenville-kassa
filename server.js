@@ -441,6 +441,36 @@ const server = http.createServer(async (req, res)=>{
       return json(res, 200, {ok:true, id:me.id, login:me.login, name:me.name, role:me.role});
     }
 
+    if(experimentalReceiptLedger && p.startsWith('/api/experimental/inventory/')){
+      if(me.role!=='admin')return json(res,403,{ok:false,msg:'Только администратор'});
+      const inv=require('./sync/inventory_receipts');
+      if(req.method==='GET' && p==='/api/experimental/inventory/suppliers')return json(res,200,{ok:true,suppliers:DB.suppliers||[]});
+      if(req.method==='GET' && p==='/api/experimental/inventory/receipts')return json(res,200,{ok:true,receipts:DB.inventoryReceipts||[]});
+      if(req.method==='GET' && p==='/api/experimental/inventory/draft')return json(res,200,{ok:true,draft:(DB.inventoryDrafts||{})[String(me.id)]||null});
+      if(req.method==='POST' && p==='/api/experimental/inventory/product'){
+        const b=await readBody(req,512*1024),op=b.receipt,product=op?.product;
+        if(!op || String(op.cashierId||'')!==String(me.id)||op.kind!=='product_save'||op.revision!==0||!product||product.stock!==0||product.cost!==null)return json(res,400,{ok:false,msg:'Некорректный новый товар'});
+        if(!DB.operations?.[op.operationId] && (DB.products||[]).some(x=>String(x.id)===String(product.id)))return json(res,409,{ok:false,msg:'Идентификатор товара уже существует'});
+        const barcode=String(product.barcode||'').trim();if(!DB.operations?.[op.operationId] && barcode && (DB.products||[]).some(x=>String(x.id)!==String(product.id)&&String(x.barcode||'').trim()===barcode))return json(res,409,{ok:false,msg:'product barcode already exists'});
+        try{const result=experimentalReceiptLedger.saveProduct(Object.assign({},DB,{operations:DB.operations||{}}),op,persistExperimentalDb,me);DB=result.state;if(!result.duplicate)REV++;return json(res,200,{ok:true,duplicate:result.duplicate});}catch(e){return json(res,e.storageError?503:409,{ok:false,msg:e.message});}
+      }
+      if(req.method==='POST' && p==='/api/experimental/inventory/draft'){
+        const b=await readBody(req,512*1024),current=(DB.inventoryDrafts||{})[String(me.id)];
+        if(!Number.isSafeInteger(b.expectedRevision)||b.expectedRevision!==(current?.revision||0))return json(res,409,{ok:false,msg:'Черновик изменён на другом устройстве'});
+        if(!b.draft||typeof b.draft.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(b.draft.id)||!b.draft.data||!Array.isArray(b.draft.data.items)||b.draft.data.items.length>500)return json(res,400,{ok:false,msg:'Некорректный черновик'});
+        if(current && current.id!==b.draft.id)return json(res,409,{ok:false,msg:'Черновик изменён на другом устройстве'});
+        const next=structuredClone(DB);next.inventoryDrafts=next.inventoryDrafts||{};next.inventoryDrafts[String(me.id)]={id:b.draft.id,revision:b.expectedRevision+1,data:b.draft.data};
+        try{persistExperimentalDb(next);DB=next;return json(res,200,{ok:true,draft:next.inventoryDrafts[String(me.id)]});}catch(e){return json(res,503,{ok:false,msg:'Черновик не сохранён'});}
+      }
+      if(req.method==='POST' && ['/api/experimental/inventory/supplier','/api/experimental/inventory/receive','/api/experimental/inventory/cancel','/api/experimental/inventory/amend'].includes(p)){
+        const b=await readBody(req,512*1024),fn=p.endsWith('/supplier')?inv.saveSupplier:p.endsWith('/receive')?inv.receive:p.endsWith('/amend')?inv.amend:inv.cancel;
+        const kind=p.endsWith('/supplier')?'supplier':p.endsWith('/receive')?'inventory_receive':p.endsWith('/amend')?'inventory_amend':'inventory_cancel';
+        if(b.operation?.kind!==kind)return json(res,400,{ok:false,msg:'Некорректная операция'});
+        try{const result=fn(Object.assign({},DB,{operations:DB.operations||{}}),b.operation,persistExperimentalDb,me);DB=result.state;if(!result.duplicate)REV++;return json(res,200,{ok:true,duplicate:result.duplicate,id:result.id});}catch(e){return json(res,e.storageError?503:409,{ok:false,msg:e.message});}
+      }
+      return json(res,404,{ok:false,msg:'Неизвестная операция'});
+    }
+
     if(experimentalReceiptLedger && p === '/api/experimental/draft' && req.method === 'GET'){
       return json(res,200,{ok:true,draft:(DB.drafts||{})[String(me.id)]||null});
     }

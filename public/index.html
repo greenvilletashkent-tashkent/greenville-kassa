@@ -1138,6 +1138,8 @@ input,select{font:inherit;color:inherit}
     </button>
     <button class="nav-item admin-only" id="debtNav" type="button">Долги</button>
     <button class="nav-item admin-only" id="cashNav" type="button">Наличная касса</button>
+    <button class="nav-item admin-only" data-view="inventory" type="button">Приход товара</button>
+    <button class="nav-item admin-only" data-view="suppliers" type="button">Поставщики</button>
     <div class="nav-label mt">Управление</div>
     <button class="nav-item" data-view="shifts">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
@@ -1357,6 +1359,8 @@ input,select{font:inherit;color:inherit}
   </section>
 
   <!-- SHIFTS -->
+  <section class="view" id="view-inventory"><div class="view-head"><div><h2>Приход товара</h2></div></div><div id="inventoryContent" class="panel"></div></section>
+  <section class="view" id="view-suppliers"><div class="view-head"><div><h2>Поставщики</h2><p class="sub">Поиск и история закупок.</p></div></div><div id="suppliersContent" class="panel"></div></section>
   <section class="view" id="view-shifts">
     <div class="view-head"><div><p class="eyebrow">Персонал</p><h2>Смены</h2><p class="sub">Рабочее время и выручка по сотрудникам.</p></div></div>
     <div class="shift-grid" id="shiftGrid"></div>
@@ -1783,7 +1787,7 @@ let CURRENT = null;        // кто сейчас вошёл
 const ROLE_NAMES = {admin:'Администратор', cashier:'Кассир'};
 /* что доступно каждой роли */
 const ROLE_RULES = {
-  admin:  {views:['pos','products','reports','customers','shifts','staff','history','settings'], canDiscount:true,  canEditCatalog:true,  canSeeAllChecks:true},
+  admin:  {views:['pos','products','reports','customers','shifts','staff','history','settings','suppliers','inventory'], canDiscount:true,  canEditCatalog:true,  canSeeAllChecks:true},
   cashier:{views:['pos','history'],                                                                 canDiscount:true,  canEditCatalog:false, canSeeAllChecks:false}
 };
 function can(view){ return !CURRENT || (ROLE_RULES[CURRENT.role]||ROLE_RULES.cashier).views.includes(view); }
@@ -1989,7 +1993,7 @@ let editSaleId = null;      // чек, который правим
 let newSaleSeq = 0;         // номер чеков из текущей сессии (для истории)
 
 /* ---------------- NAV ---------------- */
-const VIEW_TITLES = {pos:'Касса',products:'Товары и склад',reports:'Отчёты',customers:'Клиенты',shifts:'Смены',staff:'Сотрудники',history:'Чеки',settings:'Настройки'};
+const VIEW_TITLES = {pos:'Касса',products:'Товары и склад',reports:'Отчёты',customers:'Клиенты',shifts:'Смены',staff:'Сотрудники',history:'Чеки',settings:'Настройки',suppliers:'Поставщики',inventory:'Приход товара'};
 let navigationGeneration=0;
 function reportLoadState(state){
   const message=document.getElementById('reportLoadState'),content=document.getElementById('reportContent'),controls=document.getElementById('periodSwitch');
@@ -2029,6 +2033,8 @@ function go(view,historyReady=false){
   if(view==='shifts') renderShifts();
   if(view==='history') renderHistory();
   if(view==='staff') renderStaff();
+  if(view==='suppliers' && window.greenvilleSuppliers)void window.greenvilleSuppliers();
+  if(view==='inventory' && window.greenvilleInventory)void window.greenvilleInventory();
   if(view==='pos') renderPos();
 }
 
@@ -6191,6 +6197,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if(conf) paint('off','Нужен вход');
   };
 
+  window.__gvInventoryCall=async(method,route,body)=>{try{return await api(method,'/api/experimental/inventory/'+route,body);}catch(_){return {ok:false,__status:0};}};
+  window.__gvInventoryProductCall=async operation=>{try{return await api('POST','/api/experimental/inventory/product',{receipt:operation});}catch(_){return {ok:false,__status:0};}};
+  window.__gvInventoryContext=()=>({id:CURRENT?.id,role:CURRENT?.role,products:DB?.products||[]});
   window.__gvLoadStaff=async()=>{
     if(!CURRENT || !isAdmin())return false;
     const o=await api('GET','/api/staff');if(!o?.ok || !Array.isArray(o.staff))return false;
@@ -6627,5 +6636,6 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 })();
 
 </script>
+<script src="/public/inventory_ui.js?v=1"></script>
 </body>
 </html>
