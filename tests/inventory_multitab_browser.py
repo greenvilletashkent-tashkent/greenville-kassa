@@ -38,7 +38,10 @@ with tempfile.TemporaryDirectory(prefix='gv-mobile-report-',ignore_cleanup_error
    assert dev.evaluate("Object.keys(localStorage).filter(k=>k.includes('greenville_inventory_draft_v1')).some(k=>localStorage.getItem(k).includes('2026-01-20'))")
    dev.call('Network.emulateNetworkConditions',{'offline':False,'latency':0,'downloadThroughput':-1,'uploadThroughput':-1});dev.evaluate("go('inventory')")
    wait_for(lambda:dev.evaluate("document.querySelector('#inventoryContent').textContent.includes('2026-01-20')"))
-   print('Both offline drafts retained; conflict copy visible after reopening')
+   dev.evaluate("window.confirm=()=>true;[...document.querySelectorAll('#inventoryContent article')].find(e=>e.textContent.includes('2026-01-20')).querySelector('button').click()")
+   wait_for(lambda:dev.evaluate("document.querySelector('#inventoryContent input[type=date]')?.value==='2026-01-20'"))
+   assert dev.evaluate("Object.keys(localStorage).filter(k=>k.includes(':conflict:')).some(k=>localStorage.getItem(k).includes('2026-01-20'))")
+   print('Both offline drafts retained; conflict copy restored without deletion')
   finally:other.socket.close()
 
  finally:

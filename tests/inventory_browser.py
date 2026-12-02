@@ -1,5 +1,5 @@
 """Isolated inventory browser check."""
-import json,os,socket,subprocess,tempfile,uuid
+import base64,json,os,socket,subprocess,tempfile,uuid
 from pathlib import Path
 import httpx
 from browser_devtools import DevTools,wait_for
@@ -26,6 +26,10 @@ with tempfile.TemporaryDirectory(prefix='gv-mobile-report-',ignore_cleanup_error
   dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u043f\u043e\u0441\u0442\u0430\u0432\u0449\u0438\u043a\u0430').click()")
   dev.evaluate("{const v=[...document.querySelectorAll('#inventoryContent .panel input')];v[0].value='Synthetic supplier';v[1].value='123456';v[2].value='note';[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0438 \u0432\u044b\u0431\u0440\u0430\u0442\u044c').click()}")
   wait_for(lambda:dev.evaluate("document.querySelector('#inventoryContent select')?.value.length>0"))
+  dev.evaluate("{const s=document.querySelectorAll('#inventoryContent select')[1];s.value='Горшки и кашпо';s.dispatchEvent(new Event('change'));const q=document.querySelector('#inventoryContent input[type=search]');q.value='SKU';q.dispatchEvent(new Event('input'))}")
+  assert not dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].some(b=>b.textContent.includes('12345670'))")
+  dev.evaluate("{const s=document.querySelectorAll('#inventoryContent select')[1];s.value='Грунты';s.dispatchEvent(new Event('change'))}")
+  assert dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].some(b=>b.textContent.includes('12345670'))")
   for query in ['Това','SKU','12345670']:
    dev.evaluate("{let s=document.querySelector('#inventoryContent input[type=search]');s.value="+json.dumps(query)+";s.dispatchEvent(new Event('input'))}")
    assert dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].some(b=>b.textContent.includes('SKU') && b.textContent.includes('12345670'))")
@@ -63,19 +67,27 @@ with tempfile.TemporaryDirectory(prefix='gv-mobile-report-',ignore_cleanup_error
   assert not json.loads((db/'db.json').read_text(encoding='utf8')).get('inventoryDrafts',{})
   wait_for(lambda:dev.evaluate("!!document.querySelector('#inventoryContent select')"))
   dev.evaluate("{let s=document.querySelector('#inventoryContent select');s.selectedIndex=1;s.dispatchEvent(new Event('change'));[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='Создать товар').click()}")
-  dev.evaluate("{window.__fakeStream=document.createElement('canvas').captureStream();navigator.mediaDevices.getUserMedia=async()=>window.__fakeStream;HTMLMediaElement.prototype.play=()=>Promise.resolve();window.BarcodeDetector=class{async detect(){return [{rawValue:'ABC-128'}]}};const b=[...document.querySelectorAll('#inventoryContent .panel')].find(e=>e.querySelector('h3')?.textContent==='Новый товар');const v=b.querySelectorAll('input');v[0].value='New synthetic';v[1].value='Test';v[2].value='NEW-SKU';v[4].value='200';v[5].value='75';v[6].value='3';[...b.querySelectorAll('button')].find(x=>x.textContent==='Сканировать штрихкод').click()}")
-  wait_for(lambda:dev.evaluate("!document.querySelector('#scanOv') && [...document.querySelectorAll('#inventoryContent .panel')].find(e=>e.querySelector('h3')?.textContent==='Новый товар').querySelectorAll('input')[3].value==='ABC-128'"))
+  dev.evaluate("{window.__fakeStream=document.createElement('canvas').captureStream();navigator.mediaDevices.getUserMedia=async()=>window.__fakeStream;HTMLMediaElement.prototype.play=()=>Promise.resolve();window.BarcodeDetector=class{async detect(){return [{rawValue:'ABC-128'}]}};const b=[...document.querySelectorAll('#inventoryContent .panel')].find(e=>e.querySelector('h3')?.textContent==='Новый товар');const v=b.querySelectorAll('input');v[0].value='New synthetic';v[1].value='NEW-SKU';v[3].value='200';v[4].value='75';v[5].value='3';[...b.querySelectorAll('button')].find(x=>x.textContent==='Сканировать штрихкод').click()}")
+  wait_for(lambda:dev.evaluate("!document.querySelector('#scanOv') && [...document.querySelectorAll('#inventoryContent .panel')].find(e=>e.querySelector('h3')?.textContent==='Новый товар').querySelectorAll('input')[2].value==='ABC-128'"))
   dev.evaluate("{const b=[...document.querySelectorAll('#inventoryContent .panel')].find(e=>e.querySelector('h3')?.textContent==='Новый товар');[...b.querySelectorAll('button')].find(x=>x.textContent==='Сохранить товар').click()}")
   wait_for(lambda:dev.evaluate("DB.products.some(p=>p.name==='New synthetic') && document.querySelector('#inventoryContent').textContent.includes('New synthetic')"))
   assert dev.evaluate("DB.products.find(p=>p.name==='New synthetic').stock===0")
+  assert dev.evaluate("document.querySelector('#inventoryContent').innerText.includes('Текущий остаток: 0') && document.querySelector('#inventoryContent').innerText.includes('Новый остаток: 3')")
+  assert dev.evaluate("document.documentElement.scrollWidth <= innerWidth")
+  if os.environ.get('GV_SCREENSHOT_DIR'):
+   out=Path(os.environ['GV_SCREENSHOT_DIR']);out.mkdir(parents=True,exist_ok=True)
+   (out/('receipt-'+os.environ.get('GV_TEST_WIDTH','390')+'.png')).write_bytes(base64.b64decode(dev.call('Page.captureScreenshot',{'captureBeyondViewport':True})['data']))
   dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='Оформить приход').click()")
   wait_for(lambda:dev.evaluate("DB.products.find(p=>p.name==='New synthetic')?.stock===3"))
   dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='История приходов').click()")
   assert dev.evaluate("document.querySelector('#inventoryContent').textContent.includes('New synthetic') && document.querySelector('#inventoryContent').textContent.includes('Synthetic supplier')")
-  dev.evaluate("{const r=[...document.querySelectorAll('#inventoryContent article')].find(x=>x.textContent.includes('New synthetic'));[...r.querySelectorAll('button')].find(b=>b.textContent==='Исправить').click();const l=[...document.querySelectorAll('#inventoryContent label')].find(x=>x.textContent.includes('New synthetic · количество'));l.querySelector('input').value='2';[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='Сохранить исправление').click()}")
+  assert dev.evaluate("!!document.querySelector('#inventoryContent details.inventory-receipt:not([open])') && document.documentElement.scrollWidth <= innerWidth")
+  if os.environ.get('GV_SCREENSHOT_DIR'):
+   (out/('history-'+os.environ.get('GV_TEST_WIDTH','390')+'.png')).write_bytes(base64.b64decode(dev.call('Page.captureScreenshot',{'captureBeyondViewport':True})['data']))
+  dev.evaluate("{const r=[...document.querySelectorAll('#inventoryContent details.inventory-receipt')].find(x=>x.textContent.includes('New synthetic'));[...r.querySelectorAll('button')].find(b=>b.textContent==='Исправить').click();const l=[...document.querySelectorAll('#inventoryContent label')].find(x=>x.textContent.includes('New synthetic · количество'));l.querySelector('input').value='2';[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='Сохранить исправление').click()}")
   wait_for(lambda:dev.evaluate("DB.products.find(p=>p.name==='New synthetic')?.stock===2"))
   wait_for(lambda:dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].some(b=>b.textContent==='История приходов')"))
-  dev.evaluate("window.confirm=()=>true;[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='История приходов').click();const r=[...document.querySelectorAll('#inventoryContent article')].find(x=>x.textContent.includes('New synthetic'));[...r.querySelectorAll('button')].find(b=>b.textContent==='Отменить приход').click()")
+  dev.evaluate("window.confirm=()=>true;[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='История приходов').click();const r=[...document.querySelectorAll('#inventoryContent details.inventory-receipt')].find(x=>x.textContent.includes('New synthetic'));[...r.querySelectorAll('button')].find(b=>b.textContent==='Отменить приход').click()")
   wait_for(lambda:dev.evaluate("DB.products.find(p=>p.name==='New synthetic')?.stock===0"))
   wait_for(lambda:dev.evaluate("!!document.querySelector('#inventoryContent input[type=date]')"))
   dev.evaluate("[...document.querySelectorAll('#inventoryContent button')].find(b=>b.textContent==='История приходов').click()")
